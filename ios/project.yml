@@ -54,6 +54,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: App/AliceHub-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - $(inherited)
+          - $(SRCROOT)/App
           - $(SRCROOT)/build/$(PLATFORM_NAME)/stage/include
           - $(SRCROOT)/build/$(PLATFORM_NAME)/stage/include/SDL2
         LIBRARY_SEARCH_PATHS:
