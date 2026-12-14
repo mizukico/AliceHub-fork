@@ -119,7 +119,9 @@ ExternalProject_Add(freetype
     -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON)
 ExternalProject_Add(xsystem4
   SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../xsystem4
-  CMAKE_ARGS ${common} -DALICEHUB_IOS=ON -DCMAKE_C_FLAGS=-fno-common
+  CMAKE_ARGS ${common} -DALICEHUB_IOS=ON
+    "-DCMAKE_C_FLAGS=-fno-common -I${CMAKE_CURRENT_LIST_DIR}/App"
+    "-DCMAKE_OBJC_FLAGS=-I${CMAKE_CURRENT_LIST_DIR}/App"
     -DCMAKE_MODULE_PATH=${CMAKE_CURRENT_LIST_DIR}/../cmake
   BUILD_ALWAYS YES)
 ExternalProject_Add_StepDependencies(xsystem4 configure
