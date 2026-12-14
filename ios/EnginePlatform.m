@@ -4,6 +4,8 @@
 #include <SDL_syswm.h>
 #include "EnginePlatform.h"
 #include "ZControlHostBridge.h"
+#include <stdio.h>
+#include <string.h>
 #include "system4.h"
 #include "mixer.h"
 
@@ -70,21 +72,107 @@ void alicehub_ios_set_engine_kind(int kind)
     alicehub_zcontrol_note_engine(kind);
 }
 
-/* 0 = applied, -1 = empty/NULL json, -2 = no engine selected. */
+/* The engine's JSON parser (cJSON) lives inside the engine archives and is not
+ * exported, so the app checks the shape before handing the string over. Without
+ * this, a wrong schema is accepted silently: the engine reads only the keys it
+ * knows and keeps its defaults for everything else (#W2554). */
+static int zc_json_structurally_ok(const char *json)
+{
+    const char *p = json;
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    if (*p != '{') return 0;
+    int braces = 0, brackets = 0, in_string = 0, escaped = 0;
+    for (; *p; p++) {
+        char c = *p;
+        if (in_string) {
+            if (escaped) { escaped = 0; continue; }
+            if (c == '\\') { escaped = 1; continue; }
+            if (c == '"') in_string = 0;
+            continue;
+        }
+        if (c == '"') { in_string = 1; continue; }
+        if (c == '{') braces++;
+        else if (c == '}') { if (--braces < 0) return 0; }
+        else if (c == '[') brackets++;
+        else if (c == ']') { if (--brackets < 0) return 0; }
+    }
+    return !in_string && braces == 0 && brackets == 0;
+}
+
+static int zc_json_has_key(const char *json, const char *key)
+{
+    char pattern[64];
+    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    const char *p = strstr(json, pattern);
+    while (p) {
+        const char *q = p + strlen(pattern);
+        while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+        if (*q == ':') return 1;
+        p = strstr(p + 1, pattern);
+    }
+    return 0;
+}
+
+/* Counts the pad slots "0".."16" that are keys of the bindings object. */
+static int zc_json_binding_slots(const char *json)
+{
+    const char *p = strstr(json, "\"bindings\"");
+    if (!p) return -1;
+    p = strchr(p, '{');
+    if (!p) return -1;
+    int depth = 0, count = 0;
+    const char *s = p;
+    while (*s) {
+        char c = *s;
+        if (c == '"') {
+            const char *start = ++s;
+            while (*s && *s != '"') { if (*s == '\\' && s[1]) s++; s++; }
+            if (!*s) break;
+            const char *end = s;
+            s++;
+            const char *q = s;
+            while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+            if (*q == ':' && depth == 1) {
+                size_t len = (size_t)(end - start);
+                if (len == 1 && start[0] >= '0' && start[0] <= '9') count++;
+                else if (len == 2 && start[0] == '1' && start[1] >= '0' && start[1] <= '6') count++;
+            }
+            continue;
+        }
+        if (c == '{') depth++;
+        else if (c == '}') { depth--; if (depth == 0) break; }
+        s++;
+    }
+    return count;
+}
+
+/* 0 = applied, -1 = empty/NULL json, -2 = no engine selected,
+ * -3 = missing "physical"/"bindings", -4 = malformed JSON,
+ * -5 = the bindings object does not carry the 17 pad slots "0".."16". */
 int alicehub_zcontrol_apply_gamepad_json(const char *json)
 {
     if (!json || !json[0])
         return -1;
-    switch (zcontrol_engine_kind) {
-    case 0:
-        input_set_gamepad_config_json(json);
-        return 0;
-    case 1:
-        xsystem35_set_gamepad_config_json(json);
-        return 0;
-    default:
+    if (zcontrol_engine_kind != 0 && zcontrol_engine_kind != 1)
         return -2;
+    if (!zc_json_structurally_ok(json)) {
+        NSLog(@"[zcontrol] gamepad json rejected: malformed");
+        return -4;
     }
+    if (!zc_json_has_key(json, "physical") || !zc_json_has_key(json, "bindings")) {
+        NSLog(@"[zcontrol] gamepad json rejected: missing physical/bindings");
+        return -3;
+    }
+    int slots = zc_json_binding_slots(json);
+    if (slots != 17) {
+        NSLog(@"[zcontrol] gamepad json rejected: bindings slots=%d (want 17)", slots);
+        return -5;
+    }
+    if (zcontrol_engine_kind == 0)
+        input_set_gamepad_config_json(json);
+    else
+        xsystem35_set_gamepad_config_json(json);
+    return 0;
 }
 
 static void (*background_hook)(SDL_bool);
