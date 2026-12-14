@@ -266,7 +266,11 @@ void alicehub_ios_prepare_window(SDL_Window *window)
 {
     show_game_window(window, background_hook != NULL);
     UIWindow *native = game_window;
-    add_modifier_button(native.rootViewController);
+    /* #W2552: the control layer owns every in-game entry, so the upstream
+     * floating modifier wand is no longer installed. The function below is
+     * kept for reuse; this switch only exists for A/B debugging. */
+    if (NSProcessInfo.processInfo.environment[@"ALICEHUB_UPSTREAM_MODIFIER_BUTTON"] != nil)
+        add_modifier_button(native.rootViewController);
     if (!inactive_observer) {
         inactive_observer = [NSNotificationCenter.defaultCenter addObserverForName:UISceneWillDeactivateNotification
             object:native.windowScene queue:nil usingBlock:^(NSNotification *notification) {
