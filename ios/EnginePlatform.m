@@ -9,6 +9,12 @@
 void savedata_flush_on_background(void);
 void alicehub_ios_localize_modifier_button(void *button);
 void *alicehub_ios_copy_localized_text(const char *key);
+/* Engine entry points the control layer reaches through this file (#W2546).
+ * Both are exported by the isolate step: _input_set_gamepad_config_json via
+ * ios/engine-exports.txt, _xsystem35_set_gamepad_config_json via the
+ * -exported_symbol list in ios/CMakeLists.txt. */
+void input_set_gamepad_config_json(const char *json);
+void xsystem35_set_gamepad_config_json(const char *json);
 
 static NSString *hub_text(const char *key)
 {
@@ -48,6 +54,32 @@ void alicehub_ios_gamepad_frame(float x, float y, bool cursor, bool movie, bool 
 {
     if (gamepad_frame)
         gamepad_frame(x, y, cursor, movie, controller, ctrl);
+}
+
+/* The control layer's own pad editor writes the profile; this is the single
+ * entry it calls. Set by RuntimeGamepad.prepare before the engine starts. */
+static int zcontrol_engine_kind = 0;
+
+void alicehub_ios_set_engine_kind(int kind)
+{
+    zcontrol_engine_kind = kind;
+}
+
+/* 0 = applied, -1 = empty/NULL json, -2 = no engine selected. */
+int alicehub_zcontrol_apply_gamepad_json(const char *json)
+{
+    if (!json || !json[0])
+        return -1;
+    switch (zcontrol_engine_kind) {
+    case 0:
+        input_set_gamepad_config_json(json);
+        return 0;
+    case 1:
+        xsystem35_set_gamepad_config_json(json);
+        return 0;
+    default:
+        return -2;
+    }
 }
 
 static void (*background_hook)(SDL_bool);

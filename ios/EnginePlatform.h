@@ -26,6 +26,12 @@ void alicehub_ios_bind_drawable(SDL_Window *window, const SDL_Rect *viewport);
 void alicehub_ios_gamepad_command(int command);
 void alicehub_ios_gamepad_frame(float x, float y, bool cursor, bool movie, bool controller, bool ctrl);
 
+/* Control-layer host bridge (#W2546). The overlay draws its own pad editor and
+ * writes the pad profile itself, so it needs one entry that reaches whichever
+ * engine is running. kind: 0 = xsystem4, 1 = xsystem35, 2 = unknown/legacy. */
+void alicehub_ios_set_engine_kind(int kind);
+int alicehub_zcontrol_apply_gamepad_json(const char *json);
+
 #ifdef __cplusplus
 }
 #endif
