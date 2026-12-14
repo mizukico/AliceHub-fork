@@ -1883,7 +1883,12 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         case "exit": askExit()
         case "session": sessionLog()
         case "fast-forward", "auto":
+            let before = runtime?.skipEnabled ?? false
             runtime?.toggleSkip()
+            // No state change means the host refused the request: say so instead of a button that looks dead (#W2555).
+            if (runtime?.skipEnabled ?? false) == before {
+                showHostNotice(ZHubLanguage.text("Fast-forward is not available on this engine"))
+            }
             updateSkipButton()
             NSLog("[ZControl] skip on=%@ icon=%@ tint=%@", (runtime?.skipEnabled ?? false) ? "yes" : "no",
                   ZControlMetrics.icons["fast-forward"] ?? "figure.run",

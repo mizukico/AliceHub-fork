@@ -1408,3 +1408,4 @@
 "Refresh" = "Refresh";
 "The engine is not ready yet; the modifier data cannot be read" = "The engine is not ready yet; the modifier data cannot be read";
 "This game has no modifier data" = "This game has no modifier data";
+"Fast-forward is not available on this engine" = "Fast-forward is not available on this engine";

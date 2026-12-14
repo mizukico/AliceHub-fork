@@ -1352,3 +1352,4 @@
 "Refresh" = "刷新";
 "The engine is not ready yet; the modifier data cannot be read" = "引擎尚未就绪，暂时读不到修改器数据";
 "This game has no modifier data" = "当前游戏没有可用的修改器数据";
+"Fast-forward is not available on this engine" = "这个引擎不支持快进";
