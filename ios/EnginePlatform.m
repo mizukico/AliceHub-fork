@@ -27,6 +27,13 @@ void modifier_api_set_game_speed(int speed_pct);
 int modifier_api_get_game_speed(void);
 int sys_set_game_speed_percent(int pct);
 int sys_get_game_speed_percent(void);
+/* Pointer and cursor entries the control layer drives (#W2566). xsystem4 keeps
+ * an app-supplied position as the synthetic mouse position (mouse_get_pos reads
+ * that); xsystem35 maps it into the view and moves its own mouse_pos. */
+void mouse_set_synthetic_pos(int x, int y);
+void input_set_cursor_visible(bool visible);
+int xsystem35_set_pointer(int wx, int wy);
+void xsystem35_set_cursor_visible(int visible);
 
 static NSString *hub_text(const char *key)
 {
@@ -210,6 +217,36 @@ int alicehub_zcontrol_get_game_speed(void)
         return modifier_api_get_game_speed();
     case 1:
         return sys_get_game_speed_percent();
+    default:
+        return -2;
+    }
+}
+
+/* The app-driven pointer (#W2566). x is a window point: the control layer's
+ * cursor is drawn as a fraction of the window, which is the same space. */
+int alicehub_zcontrol_set_pointer(int x, int y)
+{
+    switch (zcontrol_engine_kind) {
+    case 0:
+        mouse_set_synthetic_pos(x, y);
+        return 0;
+    case 1:
+        return xsystem35_set_pointer(x, y);
+    default:
+        NSLog(@"[zcontrol] set_pointer ignored: no engine selected (kind=%d)", zcontrol_engine_kind);
+        return -2;
+    }
+}
+
+int alicehub_zcontrol_set_cursor_visible(int on)
+{
+    switch (zcontrol_engine_kind) {
+    case 0:
+        input_set_cursor_visible(on != 0);
+        return 0;
+    case 1:
+        xsystem35_set_cursor_visible(on != 0);
+        return 0;
     default:
         return -2;
     }

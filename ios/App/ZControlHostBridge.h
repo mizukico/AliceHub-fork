@@ -61,6 +61,23 @@ int alicehub_zcontrol_canvas_size(int *w, int *h);
 /// window is returned. 0 = ok, -1 = null out pointers, -2 = not known yet.
 int alicehub_zcontrol_canvas_rect(double *x, double *y, double *w, double *h);
 
+/// App-driven pointer (#W2566): put the engine pointer at a window point (the
+/// space SDL pointer events and the cursor callback use). Implemented by the
+/// app's platform file, which forwards to the running engine.
+///
+/// On xsystem4 the engine keeps this as its synthetic mouse position, so a
+/// button-only click lands on the drawn cursor. Do NOT also push MOUSE_MOVE
+/// (op 3) or call send_pointer on xsystem4: a non-touch motion event clears that
+/// position and clicks fall back to SDL's own mouse state, which SDL_PushEvent
+/// never updates. send_input / send_pointer stay the xsystem35 path.
+/// 0 = ok, -2 = no engine selected.
+int alicehub_zcontrol_set_pointer(int x, int y);
+
+/// Show (1) / hide (0) the engine cursor without moving it: hide it in movies
+/// and while one of the overlay's pages is open, since the engine hides it on
+/// idle anyway. 0 = ok, -2 = no engine selected.
+int alicehub_zcontrol_set_cursor_visible(int on);
+
 /// 1 while the engine is playing a movie (from alicehub_ios_gamepad_frame).
 int alicehub_zcontrol_movie_playing(void);
 

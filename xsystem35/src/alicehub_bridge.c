@@ -310,6 +310,37 @@ static void send_cursor_ui_state(bool force, bool ctrl_applied) {
 #endif
 }
 
+/* #W2566: the control layer drives the pointer itself, in window points (the
+ * space SDL pointer events use). The engine clicks in view coordinates, so map
+ * through the renderer's own picture rect, clamp inside it, publish the cursor
+ * and move the engine's mouse — the click then lands where the cursor is drawn. */
+int xsystem35_set_pointer(int wx, int wy) {
+	int vw = 640, vh = 480;
+	gfx_getViewSize(&vw, &vh);
+	if (!gfx_getWindow() || vw <= 0 || vh <= 0)
+		return -1;
+	SDL_Rect wrect = gfx_viewToWindowRect((SDL_Rect){0, 0, vw, vh});
+	if (wrect.w <= 0 || wrect.h <= 0)
+		return -1;
+	int vx = (wx - wrect.x) * vw / wrect.w;
+	int vy = (wy - wrect.y) * vh / wrect.h;
+	if (vx < 0) vx = 0;
+	if (vx > vw - 1) vx = vw - 1;
+	if (vy < 0) vy = 0;
+	if (vy > vh - 1) vy = vh - 1;
+	cursor_x = (float)vx;
+	cursor_y = (float)vy;
+	event_inject_mouse_motion(vx, vy);
+	send_cursor_ui_state(true, ctrl_skip_applied);
+	return 0;
+}
+
+/* Shows or hides the cursor without moving it. */
+void xsystem35_set_cursor_visible(int visible) {
+	cursor_visible = visible != 0;
+	send_cursor_ui_state(true, ctrl_skip_applied);
+}
+
 static void apply_vk_or_mouse(int vk, bool *desired_vk, int *desired_mouse_mask) {
 	int sdl_btn = 0;
 	if (vk == KEY_MOUSE_LEFT)

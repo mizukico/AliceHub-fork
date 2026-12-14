@@ -41,6 +41,21 @@ int alicehub_zcontrol_apply_gamepad_json(const char *json);
 int alicehub_zcontrol_set_game_speed(int pct);
 int alicehub_zcontrol_get_game_speed(void);
 
+/* The app-driven pointer (#W2566): x/y are window points, the same space the
+ * engine's cursor callback normalises against. Returns 0 when the engine took
+ * it, -2 = no engine selected, -1 = the engine is not ready.
+ *
+ * On xsystem4 this writes the synthetic mouse position that mouse_get_pos()
+ * reports, so a click that carries no coordinates lands on the drawn cursor.
+ * Do NOT also push MOUSE_MOVE / send_pointer on xsystem4: a non-touch motion
+ * event clears that position (xsystem4/src/input.c:3834) and clicks go back to
+ * SDL's own mouse state, which SDL_PushEvent never updates. */
+int alicehub_zcontrol_set_pointer(int x, int y);
+
+/* Show (1) / hide (0) the engine cursor without moving it. Call it when entering
+ * or leaving mouse mode, and hide it in movies and while a card page is open. */
+int alicehub_zcontrol_set_cursor_visible(int on);
+
 #ifdef __cplusplus
 }
 #endif

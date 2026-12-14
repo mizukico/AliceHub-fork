@@ -239,6 +239,10 @@ bool input_get_switch_cursor(float *norm_x, float *norm_y, bool *clicking);
 #endif
 void mouse_get_pos(int *x, int *y);
 void mouse_set_pos(int x, int y);
+/* #W2566: app-driven pointer. Window points in, clamped to the picture; do not
+ * also push SDL motion events or this position is discarded (input.c:3834). */
+void mouse_set_synthetic_pos(int x, int y);
+void input_set_cursor_visible(bool visible);
 void mouse_get_wheel(int *forward, int *back);
 void mouse_clear_wheel(void);
 bool mouse_show_cursor(bool show);

@@ -186,15 +186,38 @@ static void zc_set_cursor(int x, int y)
     zc_cursor_y = zc_clamp(y, zc_canvas_h > 0 ? zc_canvas_h - 1 : 0);
 }
 
+/* Pushed events are ours, not SDL's, so their windowID is 0 unless we set it.
+ * xsystem35's engine and SDL's own renderer coordinate conversion both look the
+ * window up by id, so fill it from the engine's only window (#W2566). */
+static uint32_t zc_window_id(void)
+{
+    SDL_Window *window = SDL_GL_GetCurrentWindow();
+    if (!window)
+        window = SDL_GetMouseFocus();
+    return window ? SDL_GetWindowID(window) : 0;
+}
+
 static int zc_push_motion(void)
 {
     SDL_Event event;
     memset(&event, 0, sizeof(event));
     event.type = SDL_MOUSEMOTION;
+    event.motion.windowID = zc_window_id();
     event.motion.x = zc_cursor_x;
     event.motion.y = zc_cursor_y;
     event.motion.which = 0;
     return SDL_PushEvent(&event) < 0 ? -2 : 0;
+}
+
+/* Moves the pointer to an absolute canvas position. xsystem4 reads its own
+ * synthetic mouse position and a pushed motion event would clear it (#W2566),
+ * so hand the position to the app side there; xsystem35 reads motion events. */
+static int zc_move_pointer(int x, int y)
+{
+    zc_set_cursor(x, y);
+    if (zc_engine_kind == 0)
+        return alicehub_zcontrol_set_pointer(zc_cursor_x, zc_cursor_y);
+    return zc_push_motion();
 }
 
 static int zc_send_key(int vk, int pressed)
@@ -224,6 +247,7 @@ static int zc_send_mouse_button(int button, int pressed)
     SDL_Event event;
     memset(&event, 0, sizeof(event));
     event.type = pressed ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    event.button.windowID = zc_window_id();
     event.button.button = button == 0 ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
     event.button.state = pressed ? SDL_PRESSED : SDL_RELEASED;
     event.button.clicks = 1;
@@ -245,6 +269,7 @@ static int zc_send_wheel(int delta)
     SDL_Event event;
     memset(&event, 0, sizeof(event));
     event.type = SDL_MOUSEWHEEL;
+    event.wheel.windowID = zc_window_id();
     /* The engine only looks at the sign (input.c:3875-3877 stores e.wheel.y
      * into wheel_dir), so +120 and +1 behave identically. */
     event.wheel.y = delta > 0 ? 1 : -1;
@@ -274,8 +299,7 @@ int alicehub_zcontrol_send_input(int op, int a, int b)
     case ALICEHUB_ZC_INPUT_MOUSE_BUTTON:
         return zc_send_mouse_button(a, b);
     case ALICEHUB_ZC_INPUT_MOUSE_MOVE:
-        zc_set_cursor(zc_cursor_x + a, zc_cursor_y + b);
-        return zc_push_motion();
+        return zc_move_pointer(zc_cursor_x + a, zc_cursor_y + b);
     case ALICEHUB_ZC_INPUT_MOUSE_WHEEL:
         return zc_send_wheel(a);
     case ALICEHUB_ZC_INPUT_CURSOR_MODE:
@@ -288,8 +312,7 @@ int alicehub_zcontrol_send_input(int op, int a, int b)
 /* Absolute pointer, in canvas points: the model the control layer uses. */
 int alicehub_zcontrol_send_pointer(int x, int y)
 {
-    zc_set_cursor(x, y);
-    return zc_push_motion();
+    return zc_move_pointer(x, y);
 }
 
 int alicehub_zcontrol_canvas_size(int *w, int *h)

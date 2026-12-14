@@ -960,6 +960,43 @@ void mouse_set_pos(int x, int y)
 	SDL_WarpMouseInWindow(sdl.window, wx, wy);
 }
 
+/* #W2566: the control layer drives the pointer itself, so it hands over window
+ * points (points, the space SDL pointer events use) and the engine keeps them as
+ * the synthetic mouse position. That is the position mouse_get_pos() reports
+ * (input.c:899), so a click that carries no coordinates lands where the app drew
+ * the cursor. Clamped to the picture the same way the touch path does it
+ * (input.c:3570-3576).
+ *
+ * The caller must NOT also push SDL_MOUSEMOTION events: every non-touch motion
+ * event clears has_synthetic_mouse_pos again (input.c:3834), after which clicks
+ * fall back to SDL's own mouse state, which SDL_PushEvent never updates. */
+void mouse_set_synthetic_pos(int x, int y)
+{
+	if (sdl.viewport.w > 0 && sdl.viewport.h > 0) {
+		if (x < sdl.viewport.x) x = sdl.viewport.x;
+		if (x > sdl.viewport.x + sdl.viewport.w - 1) x = sdl.viewport.x + sdl.viewport.w - 1;
+		if (y < sdl.viewport.y) y = sdl.viewport.y;
+		if (y > sdl.viewport.y + sdl.viewport.h - 1) y = sdl.viewport.y + sdl.viewport.h - 1;
+	}
+	synthetic_mouse_x = x;
+	synthetic_mouse_y = y;
+	has_synthetic_mouse_pos = true;
+	synthetic_mouse_warped = false;
+	synthetic_mouse_hover_observed = true;
+	sync_gamepad_cursor_norm_from_window(x, y);
+	if (gamepad_cursor_visible)
+		last_cursor_move_tick = SDL_GetTicks();
+}
+
+/* Shows or hides the engine cursor without moving it. While the app drives the
+ * pointer the cursor is otherwise hidden by the idle autohide (input.c:2744). */
+void input_set_cursor_visible(bool visible)
+{
+	gamepad_cursor_visible = visible;
+	gamepad_cursor_active = visible;
+	last_cursor_move_tick = visible ? SDL_GetTicks() : 0;
+}
+
 static int wheel_dir = 0;
 
 void mouse_get_wheel(int *forward, int *back)
