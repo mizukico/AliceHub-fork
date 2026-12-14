@@ -116,4 +116,54 @@ final class ZEngineHostAliceHub: ZEngineHost {
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { notWired("writeGlobalInt") }
 
     func setSpeed(_ speed: Float) -> Int32 { notWired("setSpeed") }
+
+    // MARK: - The pages' own data (W2547)
+
+    /// The gamepad page's JSON goes to the engine bridge, which turns it into the engine's pad configuration.
+    func applyGamepadJSON(_ json: String) -> Int32 {
+        let code = json.withCString { alicehub_zcontrol_apply_gamepad_json($0) }
+        NSLog("[ZControl] alicehub host op=applyGamepadJSON bytes=%d code=%d", json.utf8.count, code)
+        return code
+    }
+
+    /// AliceHub's own modifier, as rows: the panel's resource fields with their live values, then the lock bits.
+    /// Ids are AliceHub's (`field:<id>` and `lock:<bit>`), never renamed, so a change can be routed back exactly.
+    func modifierFields() -> [ZModifierField] {
+        guard let game = ModifierBridge.currentGame() else { return [] }
+        let state = ModifierBridge.liveState()
+        let mask = ModifierBridge.lockMask(gameID: game.id)
+        let panel = ModifierGamePanel.all.first { $0.game.id == game.id }
+        var rows: [ZModifierField] = (panel?.resources ?? []).map { field in
+            ZModifierField(id: "field:" + field.id, title: field.title,
+                           value: Int64(ModifierBridge.integer(state[field.stateKey]) ?? 0), locked: false)
+        }
+        rows += game.locks.map { lock in
+            ZModifierField(id: "lock:\(lock.bit)", title: lock.title,
+                           value: (mask & lock.bit) != 0 ? 1 : 0, locked: true)
+        }
+        NSLog("[ZControl] alicehub host op=modifierFields game=%@ rows=%d", game.id, rows.count)
+        return rows
+    }
+
+    func modifierApply(_ changes: [String: Any]) -> Int32 {
+        guard let game = ModifierBridge.currentGame() else { return notWired("modifierApply") }
+        let panel = ModifierGamePanel.all.first { $0.game.id == game.id }
+        var stateKeys: [String: String] = [:]
+        for field in panel?.resources ?? [] { stateKeys[field.id] = field.stateKey }
+        var payload: [String: Any] = [:]
+        var mask = ModifierBridge.lockMask(gameID: game.id)
+        let original = mask
+        for (id, raw) in changes {
+            let value = Int64((raw as? Int64) ?? Int64((raw as? Int) ?? 0))
+            if id.hasPrefix("lock:"), let bit = Int32(id.dropFirst(5)) {
+                if value != 0 { mask |= bit } else { mask &= ~bit }
+            } else if id.hasPrefix("field:") {
+                if let key = stateKeys[String(id.dropFirst(6))] { payload[key] = Int(value) }
+            }
+        }
+        if !payload.isEmpty { ModifierBridge.send(payload) }
+        if mask != original { ModifierBridge.setLockMask(gameID: game.id, mask) }
+        NSLog("[ZControl] alicehub host op=modifierApply fields=%d mask=%d", payload.count, mask)
+        return 0
+    }
 }

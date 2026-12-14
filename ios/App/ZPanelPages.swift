@@ -335,6 +335,9 @@ final class ZModifierPageView: UIView {
     private var addressField: UITextField?
     private var valueField: UITextField?
     private var notice: UILabel?
+    /// Rows the host exposes (AliceHub's own modifier), and the hint line for a refused apply (W2547).
+    private var hostFields: [ZModifierField] = []
+    private var fieldHint: UILabel?
 
     private var charSpec: CharacterModifierSpec? { game.catalog?.characterModifier }
     private var presets: [ModifierPreset] {
@@ -357,6 +360,7 @@ final class ZModifierPageView: UIView {
         buildReason = "init"
         buildPage()
         loadPartyState()
+        loadHostFields()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -623,6 +627,11 @@ final class ZModifierPageView: UIView {
                   (CFAbsoluteTimeGetCurrent() - buildStarted) * 1000, rows, buildReason)
             NSLog("[ZControl] page build n=%d", pageBuildCount)
         }
+        if !hostFields.isEmpty {
+            buildHostFieldPage()
+            return
+        }
+
         var sections: [UIView] = []
         sections.append(ZPanelSectionView(title: ZControlText.text("Game speed"), rows: [speedRow()]))
 
@@ -665,6 +674,101 @@ final class ZModifierPageView: UIView {
             page.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         refreshValues()
+    }
+
+    // MARK: - The host's own modifier (W2547)
+
+    /// Reads the host's field list off the main thread (it can wait for the engine) and rebuilds when it arrived.
+    private func loadHostFields() {
+        engineQueue.async { [weak self] in
+            let fields = ZHost.engine.modifierFields()
+            DispatchQueue.main.async {
+                guard let self, !self.cancelled else { return }
+                self.hostFields = fields
+                if !fields.isEmpty {
+                    self.buildReason = "fields"
+                    self.buildPage()
+                }
+            }
+        }
+    }
+
+    /// The page when the host has its own modifier: one section, one row per field, the same rows and chips the AGE page
+    /// uses, so the look does not change (W2547).
+    private func buildHostFieldPage() {
+        let rows: [UIView] = hostFields.map { hostFieldRow($0) }
+        let sections: [UIView] = [ZPanelSectionView(title: ZControlText.text("Modifier"), rows: rows)]
+        page = ZPanelScrollPage(sections: sections, name: "modifier")
+        addSubview(page)
+        NSLayoutConstraint.activate([
+            page.leadingAnchor.constraint(equalTo: leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: trailingAnchor),
+            page.topAnchor.constraint(equalTo: topAnchor),
+            page.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    private func hostFieldRow(_ field: ZModifierField) -> UIView {
+        let title = field.locked ? (field.value != 0 ? "On" : "Off") : String(field.value)
+        let chip = ZPanelChip(title)
+        chip.addAction(UIAction { [weak self] _ in self?.editHostField(field) }, for: .touchUpInside)
+        return ZPanelRow(field.title, control: chip)
+    }
+
+    private func editHostField(_ field: ZModifierField) {
+        // A lock row is a switch, not a number: tapping it flips the bit.
+        if field.locked {
+            applyHostField(field, field.value == 0 ? 1 : 0)
+            return
+        }
+        guard let host = window?.rootViewController else { return }
+        let alert = UIAlertController(title: field.title, message: nil, preferredStyle: .alert)
+        alert.addTextField { textField in
+            textField.text = String(field.value)
+            textField.keyboardType = .numbersAndPunctuation
+        }
+        alert.addAction(UIAlertAction(title: ZControlText.text("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: ZControlText.text("Apply"), style: .default) { [weak self, weak alert] _ in
+            guard let text = alert?.textFields?.first?.text,
+                  let value = Int64(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+            self?.applyHostField(field, value)
+        })
+        host.present(alert, animated: true)
+    }
+
+    /// One write through the host, then the rows are read back: the page never shows a value the engine did not take.
+    private func applyHostField(_ field: ZModifierField, _ value: Int64) {
+        let code = ZHost.engine.modifierApply([field.id: value])
+        NSLog("[ZControl] modifier apply id=%@ value=%lld code=%d", field.id, value, code)
+        if code != 0 {
+            showFieldHint(ZControlText.text("The engine did not apply this change."))
+            return
+        }
+        loadHostFields()
+    }
+
+    private func showFieldHint(_ text: String) {
+        fieldHint?.removeFromSuperview()
+        let label = UILabel()
+        label.text = text
+        label.textColor = .white
+        label.backgroundColor = UIColor(white: 0.12, alpha: 0.88)
+        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.layer.cornerRadius = 7
+        label.layer.cornerCurve = .continuous
+        label.layer.masksToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            label.heightAnchor.constraint(equalToConstant: 26),
+            label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.8)
+        ])
+        fieldHint = label
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak label] in label?.removeFromSuperview() }
     }
 
     private func speedRow() -> UIView {
@@ -925,6 +1029,8 @@ private extension UITextField {
 final class ZGamepadPageView: UIView {
     private let gameID: String?
     private let onSave: (() -> Void)?
+    /// One line of small text when the engine refuses the profile (W2547).
+    private var engineHint: UILabel?
     private var profile = ZGamepadProfile()
     private var usesOverride = false
     private var selected: UUID?
@@ -1032,6 +1138,7 @@ final class ZGamepadPageView: UIView {
             profile = ZGamepadProfiles.load(nil)
         }
         onSave?()
+        applyProfileToEngine()
         buildReason = "toggle"
         buildPage()
     }
@@ -1184,12 +1291,51 @@ final class ZGamepadPageView: UIView {
     private func saveProfile() {
         ZGamepadProfiles.save(profile, for: gameID)
         onSave?()
+        applyProfileToEngine()
         NSLog("[ZControl] gamepad profile saved game=%@", gameID ?? "global")
+    }
+
+    /// Hands the profile the page just edited to the engine. A refusal is shown on the page, never swallowed (W2547).
+    private func applyProfileToEngine() {
+        guard let data = try? JSONEncoder().encode(profile),
+              let json = String(data: data, encoding: .utf8) else {
+            NSLog("[ZControl] gamepad json encode failed")
+            return
+        }
+        let code = ZHost.engine.applyGamepadJSON(json)
+        NSLog("[ZControl] gamepad engine json bytes=%d code=%d", json.utf8.count, code)
+        if code != 0 { showEngineHint(ZControlText.text("The engine did not accept this profile.")) }
+    }
+
+    /// One line of small text at the bottom of the page, gone after two seconds.
+    private func showEngineHint(_ text: String) {
+        engineHint?.removeFromSuperview()
+        let label = UILabel()
+        label.text = text
+        label.textColor = .white
+        label.backgroundColor = UIColor(white: 0.12, alpha: 0.88)
+        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.layer.cornerRadius = 7
+        label.layer.cornerCurve = .continuous
+        label.layer.masksToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            label.heightAnchor.constraint(equalToConstant: 26),
+            label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.8)
+        ])
+        engineHint = label
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak label] in label?.removeFromSuperview() }
     }
 
     private func resetProfile() {
         ZGamepadProfiles.reset(gameID)
         profile = ZGamepadProfiles.load(gameID)
+        applyProfileToEngine()
         if gameID != nil { usesOverride = false }
         onSave?()
         buildReason = "reset"

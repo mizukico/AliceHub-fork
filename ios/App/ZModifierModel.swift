@@ -26,6 +26,15 @@ struct ModifierPreset: Decodable, Identifiable {
 
 
 
+/// One row the host's modifier exposes: its own id (never renamed), a title, the current value and whether the row is a
+/// lock (tapping it flips it) instead of a number.
+struct ZModifierField {
+    let id: String
+    let title: String
+    let value: Int64
+    let locked: Bool
+}
+
 /// Per-game speed, stored under the module's own keys so a host's own preference cannot collide with ours.
 enum ZGameOptions {
     static func speedKey(_ game: String) -> String { "zcontrol.game.speed." + game }

@@ -19,6 +19,11 @@ __attribute__((weak)) int alicehub_zcontrol_send_input(int op, int a, int b) {
     return -1;
 }
 
+__attribute__((weak)) int alicehub_zcontrol_apply_gamepad_json(const char *json) {
+    (void)json;
+    return -1;
+}
+
 // AliceHub's own quit entry point: the app's definition is strong and wins. This empty body only keeps this file (and
 // the demo of it) linkable on its own.
 __attribute__((weak)) void alicehub_ios_request_quit(void) {}

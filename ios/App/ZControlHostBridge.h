@@ -37,6 +37,9 @@ int alicehub_zcontrol_set_present_hold(int on);
 /// One input event (see the op codes above). 0 = delivered.
 int alicehub_zcontrol_send_input(int op, int a, int b);
 
+/// One JSON object from the gamepad page, to become the engine's pad configuration. 0 = accepted.
+int alicehub_zcontrol_apply_gamepad_json(const char *json);
+
 /// AliceHub's quit entry point (ios/EnginePlatform.h). Declared here so this file compiles on its own.
 void alicehub_ios_request_quit(void);
 

@@ -49,6 +49,15 @@ protocol ZEngineHost: AnyObject {
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32
     /// The game's speed multiplier (0.5 … 8).
     func setSpeed(_ speed: Float) -> Int32
+
+    // MARK: - The pages' own data (W2547)
+
+    /// One JSON object the gamepad page produced; the host translates it into its engine's pad configuration.
+    func applyGamepadJSON(_ json: String) -> Int32
+    /// The modifier rows the host exposes for the running game: its own ids, values and locks.
+    func modifierFields() -> [ZModifierField]
+    /// Applies changed rows, keyed by the ids `modifierFields()` returned.
+    func modifierApply(_ changes: [String: Any]) -> Int32
 }
 
 /// Where the module finds its host. Unset means the stub, which is how the demo and the static checks run.
@@ -99,4 +108,8 @@ final class ZEngineHostStub: ZEngineHost {
                         _ out: UnsafeMutablePointer<Int64>!) -> Int32 { unsupported("readGlobalInts") }
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { unsupported("writeGlobalInt") }
     func setSpeed(_ speed: Float) -> Int32 { unsupported("setSpeed") }
+
+    func applyGamepadJSON(_ json: String) -> Int32 { unsupported("applyGamepadJSON") }
+    func modifierFields() -> [ZModifierField] { [] }
+    func modifierApply(_ changes: [String: Any]) -> Int32 { unsupported("modifierApply") }
 }

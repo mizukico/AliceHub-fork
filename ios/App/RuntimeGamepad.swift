@@ -7,6 +7,9 @@ final class RuntimeGamepad: UIView {
 
     static func prepare(for game: String, engine: GameEngine) {
         session = (game, engine)
+        // The control layer's pad editor writes the profile through
+        // alicehub_zcontrol_apply_gamepad_json; tell it which engine this is.
+        alicehub_ios_set_engine_kind(engine == .system4 ? 0 : (engine == .system3 ? 1 : 2))
         alicehub_ios_set_gamepad_callbacks({ window in
             guard let window, let session = RuntimeGamepad.session else { return }
             RuntimeGamepad.overlay?.removeFromSuperview()
@@ -197,7 +200,9 @@ final class RuntimeGamepad: UIView {
         switch command {
         case Int32(INPUT_EMU_TOGGLE_VPAD.rawValue): toggleVirtual()
         case Int32(INPUT_EMU_OPEN_MENU.rawValue): toggleMenu()
-        case Int32(INPUT_EMU_OPEN_EDITOR.rawValue): openEditor()
+        /// The upstream editor is retired too: the control layer's pages replace it (W2547).
+        case Int32(INPUT_EMU_OPEN_EDITOR.rawValue):
+            NSLog("[ZControl] upstream editor disabled")
         case Int32(INPUT_EMU_SCREENSHOT.rawValue) where engine == .system3: saveScreenshot()
         default: break
         }
@@ -263,18 +268,12 @@ final class RuntimeGamepad: UIView {
     }
 
     private func openEditor() {
-        guard !inMovie, editor == nil, guideSheet == nil, let window, let host = window.rootViewController,
-              host.presentedViewController == nil else { return }
-        releaseInputs()
-        menuPanel.isHidden = true
-        let panel = LandscapeHostingController(rootView: GamepadEditor(game: game, allowsPhysicalMapping: engine == .system4) { [weak self] in
-            self?.closeEditor()
-        })
-        panel.modalPresentationStyle = .overFullScreen
-        panel.isModalInPresentation = true
-        editor = panel
-        refreshVisibility()
-        host.present(panel, animated: true)
+        // #W2546: the control layer draws and owns the pad editor, so the
+        // upstream SwiftUI editor must never appear again. Both entry points
+        // (the INPUT_EMU_OPEN_EDITOR command and the pad menu's "Edit Layout"
+        // row) land here, so this one guard closes both. The virtual pad and
+        // the profile application are untouched.
+        NSLog("[RuntimeGamepad] openEditor blocked: the control layer owns the pad editor")
     }
 
     private func closeEditor() {
