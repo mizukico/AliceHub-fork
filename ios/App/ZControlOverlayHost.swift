@@ -11,6 +11,9 @@ import UIKit
     private weak var presenter: UIViewController?
     private var overlay: ZControlOverlay?
     private var engine: ZEngineHostAliceHub?
+    /// Strong on purpose (#W2573): `ZControlOverlay` keeps its runtime weak, as the hub does, so without this the object
+    /// is released the moment the initialiser returns and skip, right click and screenshot all become silent no-ops.
+    private let runtime = ZHostRuntime()
     private var link: CADisplayLink?
     /// The installed host. The display link retains it too, but an explicit reference says so.
     private(set) static var installed: ZControlOverlayHost?
@@ -37,7 +40,7 @@ import UIKit
 
         let control = ZControlOverlay(host: root,
                                       session: ZGameSession(id: sessionID, title: "AliceHub"),
-                                      runtime: ZHostRuntime())
+                                      runtime: runtime)
         control.frame = window.bounds
         control.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(control)
