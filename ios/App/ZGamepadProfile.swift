@@ -165,3 +165,4 @@ func kindText(_ kind: ZPadAction.Kind) -> String {
     case .screenshot: return ZControlText.text("Screenshot")
     }
 }
+#endif
