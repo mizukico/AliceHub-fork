@@ -144,6 +144,11 @@ static bool vpad_dpad_dir[4] = { false, false, false, false }; // L, R, U, D
 
 static bool gamepad_cursor_active = false;
 static bool gamepad_cursor_visible = false;
+/* #W2569: the control layer drives the pointer and the cursor, so a click, a
+ * drag or the idle timer must not switch the cursor off underneath it. Only the
+ * app (input_set_cursor_visible), a full input reset, or the movie gate hides it
+ * while this is true. */
+static bool cursor_owned_by_app = false;
 static float gamepad_cursor_norm_x = 0.5f;
 static float gamepad_cursor_norm_y = 0.5f;
 static uint32_t last_cursor_step_tick = 0;
@@ -167,6 +172,11 @@ static void sync_gamepad_cursor_norm_from_window(int wx, int wy)
 static void sync_gamepad_cursor_from_window(int wx, int wy)
 {
 	sync_gamepad_cursor_norm_from_window(wx, wy);
+	/* #W2569: a real mouse event (this runs for motion, buttons and touches)
+	 * only syncs the normalised position while the app owns the cursor; it must
+	 * not hide what the app is drawing. */
+	if (cursor_owned_by_app)
+		return;
 	gamepad_cursor_active = false;
 	gamepad_cursor_visible = false;
 }
@@ -989,9 +999,10 @@ void mouse_set_synthetic_pos(int x, int y)
 }
 
 /* Shows or hides the engine cursor without moving it. While the app drives the
- * pointer the cursor is otherwise hidden by the idle autohide (input.c:2744). */
+ * pointer the cursor is otherwise hidden by the idle autohide (input.c:2791). */
 void input_set_cursor_visible(bool visible)
 {
+	cursor_owned_by_app = visible;
 	gamepad_cursor_visible = visible;
 	gamepad_cursor_active = visible;
 	last_cursor_move_tick = visible ? SDL_GetTicks() : 0;
@@ -2487,7 +2498,10 @@ static void process_gamepad_frame(void)
 		seen_phys_latch_reset_gen = cur_phys_gen;
 		memset(phys_slot_latched, 0, sizeof(phys_slot_latched));
 	}
-	if (do_cursor_reset) {
+	/* #W2569: a pad-side cursor reset (input_reset_gamepad_cursor) would move the
+	 * cursor and could switch it off; while the app owns it, the app's position
+	 * and visibility win. */
+	if (do_cursor_reset && !cursor_owned_by_app) {
 		gamepad_cursor_visible = cursor_reset_vis;
 		if (cursor_reset_vis) {
 			gamepad_cursor_active = true;
@@ -2778,7 +2792,9 @@ static void process_gamepad_frame(void)
 	}
 	last_cursor_step_tick = now;
 
-	if (gamepad_cursor_visible && last_cursor_move_tick != 0 &&
+	/* #W2569: the idle autohide belongs to the engine's own stick cursor; while
+	 * the app owns the cursor it stays until the app hides it. */
+	if (!cursor_owned_by_app && gamepad_cursor_visible && last_cursor_move_tick != 0 &&
 	    (now - last_cursor_move_tick) > GAMEPAD_CURSOR_AUTOHIDE_MS &&
 	    !vpad_vk_down[VK_LBUTTON] && !pad_vk_down[VK_LBUTTON]) {
 		gamepad_cursor_visible = false;
@@ -2892,8 +2908,13 @@ void input_end_session(void)
 	s_has_handled_events = false;
 	s_last_handle_events_tick = 0;
 
+	/* #W2569: the end of a session stays authoritative: it hides the cursor and
+	 * ends the app's ownership, so a stale cursor can never survive into the next
+	 * game. The control layer re-arms with input_set_cursor_visible(true) when it
+	 * enters mouse mode again. */
 	gamepad_cursor_active = false;
 	gamepad_cursor_visible = false;
+	cursor_owned_by_app = false;
 #ifdef __SWITCH__
 	prev_switch_cursor_visible = false;
 	prev_switch_cursor_x = -1;
@@ -3548,8 +3569,12 @@ static void handle_touch_finger_event(const SDL_TouchFingerEvent *tfinger, bool 
 			single_touch_start_x = tfinger->x;
 			single_touch_start_y = tfinger->y;
 			single_touch_down_tick = SDL_GetTicks();
-			gamepad_cursor_active = false;
-			gamepad_cursor_visible = false;
+			/* #W2569: a touch on the picture is not a reason to hide a cursor
+			 * the app owns (its taps are consumed by the overlay anyway). */
+			if (!cursor_owned_by_app) {
+				gamepad_cursor_active = false;
+				gamepad_cursor_visible = false;
+			}
 			if (movie_has_active_playback()) {
 				movie_touch_hold_eligible = true;
 				movie_hold_token++;
