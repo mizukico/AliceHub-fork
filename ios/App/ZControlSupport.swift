@@ -34,6 +34,9 @@ struct ZModifierCatalog {
 protocol ZOverlayRuntime: AnyObject {
     var skipEnabled: Bool { get }
     func toggleSkip()
+    /// Lets go of the skip latch without toggling: used when the layer loses the screen or a page takes over.
+    func endSkip()
+
     func screenshot()
     func rightClick()
     func editedProfile()
@@ -54,6 +57,15 @@ final class ZHostRuntime: ZOverlayRuntime {
         }
         skipEnabled = next
         NSLog("[ZControl] skip on=%@", skipEnabled ? "yes" : "no")
+    }
+
+    /// Drops the latch and releases the held key, so a backgrounded app never leaves Ctrl down.
+    func endSkip() {
+        guard skipEnabled else { return }
+        skipEnabled = false
+        let code = ZHost.engine.fastForward(false)
+        if code < 0 { NSLog("[ZControl] skip release failed code=%d", code) }
+        NSLog("[ZControl] skip on=no reason=end-skip")
     }
 
     func screenshot() {

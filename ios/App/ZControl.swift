@@ -2615,6 +2615,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     /// The card is built once and then reused: a fresh `UIVisualEffectView` on every open paid for the blur pipeline and
     /// its first composite again each time (#W1465 note 2).
     private func presentPageCard(title: String, content: UIView) {
+        // A page covers the game: a held skip would keep Ctrl down behind it (#W2560).
+        runtime?.endSkip()
         // A replace takes the open card back at once: a second card would fade over the first.
         if pageCard != nil { dismissPageCard(reason: "replace", animated: false) }
         collapseExpandedBeforePresenting("card")
@@ -3201,7 +3203,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     @objc private func releaseAllInputs() {
         // The host lifts every key and button this layer pressed (#W2555: cancel input), whatever our own copy of the
-        // pressed button says.
+        // pressed button says. The skip latch is a held Ctrl, so it is dropped first (#W2560).
+        runtime?.endSkip()
         let code = ZHost.engine.cancelInput()
         if code < 0 { NSLog("[ZControl] cancel input failed code=%d", code) }
         believedButton = -1

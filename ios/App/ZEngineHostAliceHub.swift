@@ -126,7 +126,13 @@ final class ZEngineHostAliceHub: ZEngineHost {
         return 0
     }
 
-    func fastForward(_ on: Bool) -> Int32 { notWired(on ? "fastForward(1)" : "fastForward(0)") }
+    /// AliceSoft's skip is a held Ctrl (`#W2560`): the engine bridge delivers the key event, so this is press on /
+    /// release off. A failure here is the host's own (`-2` = the engine cannot take input right now).
+    func fastForward(_ on: Bool) -> Int32 {
+        let code = sendKey(0x11, pressed: on)
+        NSLog("[ZControl] alicehub host op=fastForward on=%d code=%d", on ? 1 : 0, code)
+        return code
+    }
 
     func screenshot() -> Int32 { notWired("screenshot") }
 
@@ -137,7 +143,14 @@ final class ZEngineHostAliceHub: ZEngineHost {
 
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { notWired("writeGlobalInt") }
 
-    func setSpeed(_ speed: Float) -> Int32 { notWired("setSpeed") }
+    /// The engine's own speed control (`modifier_api_set_game_speed`, xsystem4). The page's 0.5…8 multiplier is a
+    /// percentage for the engine, which clamps it itself (`xsystem4/src/modifier.c:10652`).
+    func setSpeed(_ speed: Float) -> Int32 {
+        let pct = Int32((speed * 100).rounded())
+        modifier_api_set_game_speed(pct)
+        NSLog("[ZControl] alicehub host op=setSpeed pct=%d", pct)
+        return 0
+    }
 
     // MARK: - The pages' own data (W2547)
 
