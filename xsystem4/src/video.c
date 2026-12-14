@@ -50,6 +50,15 @@ int64_t gfx_android_last_swap_ns(void)
 #endif
 static bool effective_wait_vsync(bool requested);
 
+/* #W2553: the control layer freezes presentation while its panel is open.
+ * The game keeps simulating and the audio keeps playing; only the swap stops,
+ * so the screen holds the last frame. */
+static int s_present_paused = 0;
+void gfx_set_present_paused(bool paused)
+{
+	__atomic_store_n(&s_present_paused, paused ? 1 : 0, __ATOMIC_RELAXED);
+}
+
 #include "system4.h"
 #include "system4/cg.h"
 #include "system4/file.h"
@@ -2742,7 +2751,8 @@ void gfx_swap(void)
 	if ((backup_tex_list || has_backup_main_surface) && !is_app_in_background())
 		gfx_release_context_backup();
 #else
-	SDL_GL_SwapWindow(sdl.window);
+	if (!__atomic_load_n(&s_present_paused, __ATOMIC_RELAXED))
+		SDL_GL_SwapWindow(sdl.window);
 #ifdef ALICEHUB_LINUX
 	if (SDL_getenv("ALICEHUB_PERF_TELEMETRY_FILE"))
 		perf_record_present("xsystem4", (const char *)glGetString(GL_RENDERER));

@@ -44,17 +44,23 @@ final class ZEngineHostAliceHub: ZEngineHost {
         return code
     }
 
-    /// The movie flag comes from AliceHub's own frame callback (`alicehub_ios_gamepad_frame` carries it); wiring it is
-    /// the next round's job, so the overlay never steps aside for a movie yet.
-    func isModalMoviePlaying() -> Bool { false }
+    /// The movie flag comes from AliceHub's own frame callback
+    /// (`alicehub_ios_gamepad_frame` carries it; the bridge stores it every frame).
+    func isModalMoviePlaying() -> Bool { alicehub_zcontrol_movie_playing() != 0 }
 
     func stepCount() -> Int64 { Int64(notWired("stepCount")) }
 
+    /// The engine's canvas, in points — the space SDL pointer events use, so the
+    /// overlay's own points map 1:1. Falls back to the window when the engine has
+    /// not reported a drawable yet.
     func canvasSize() -> CGSize {
+        var w: Int32 = 0
+        var h: Int32 = 0
+        if alicehub_zcontrol_canvas_size(&w, &h) == 0, w > 0, h > 0 {
+            return CGSize(width: Int(w), height: Int(h))
+        }
         guard let window else { return CGSize(width: 1, height: 1) }
-        let scale = window.screen.scale
-        return CGSize(width: max(1, window.bounds.width * scale),
-                      height: max(1, window.bounds.height * scale))
+        return window.bounds.size
     }
 
     // MARK: - Input

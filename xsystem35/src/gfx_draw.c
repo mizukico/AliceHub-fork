@@ -126,8 +126,18 @@ uint64_t gfx_android_get_rendered_frame_count(void) {
 }
 #endif
 
+/* #W2553: the control layer freezes presentation while its panel is open. The
+ * dirty flag is kept, so the first frame after resume is presented at once. */
+static int s_present_paused = 0;
+void xsystem35_set_present_paused(bool paused)
+{
+	__atomic_store_n(&s_present_paused, paused ? 1 : 0, __ATOMIC_RELAXED);
+}
+
 void gfx_updateScreen(void) {
 	if (!gfx_dirty)
+		return;
+	if (__atomic_load_n(&s_present_paused, __ATOMIC_RELAXED))
 		return;
 	gfx_flushStaging();
 	SDL_RenderClear(gfx_renderer);

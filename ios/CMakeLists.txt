@@ -160,7 +160,8 @@ function(isolate_engine name)
     list(APPEND exports -Wl,-exported_symbol,_xsystem35_modifier_live_state
       -Wl,-exported_symbol,_xsystem35_modifier_get_locks
       -Wl,-exported_symbol,_xsystem35_modifier_set_locks
-      -Wl,-exported_symbol,_xsystem35_modifier_apply_action)
+      -Wl,-exported_symbol,_xsystem35_modifier_apply_action
+      -Wl,-exported_symbol,_xsystem35_set_present_paused)
     foreach(symbol set_gamepad_config_json set_virtual_stick set_virtual_dpad
         set_virtual_button clear_virtual_inputs save_screenshot)
       list(APPEND exports -Wl,-exported_symbol,_xsystem35_${symbol})

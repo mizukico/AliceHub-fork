@@ -3,6 +3,7 @@
 #import <OpenGLES/ES3/gl.h>
 #include <SDL_syswm.h>
 #include "EnginePlatform.h"
+#include "ZControlHostBridge.h"
 #include "system4.h"
 #include "mixer.h"
 
@@ -52,6 +53,9 @@ void alicehub_ios_gamepad_command(int command)
 
 void alicehub_ios_gamepad_frame(float x, float y, bool cursor, bool movie, bool controller, bool ctrl)
 {
+    /* The control layer's movie probe reads this even when no gamepad overlay
+     * is installed (the engine calls this hook every frame regardless). */
+    alicehub_zcontrol_note_movie(movie ? 1 : 0);
     if (gamepad_frame)
         gamepad_frame(x, y, cursor, movie, controller, ctrl);
 }
@@ -63,6 +67,7 @@ static int zcontrol_engine_kind = 0;
 void alicehub_ios_set_engine_kind(int kind)
 {
     zcontrol_engine_kind = kind;
+    alicehub_zcontrol_note_engine(kind);
 }
 
 /* 0 = applied, -1 = empty/NULL json, -2 = no engine selected. */
@@ -271,6 +276,13 @@ void alicehub_ios_prepare_window(SDL_Window *window)
      * kept for reuse; this switch only exists for A/B debugging. */
     if (NSProcessInfo.processInfo.environment[@"ALICEHUB_UPSTREAM_MODIFIER_BUTTON"] != nil)
         add_modifier_button(native.rootViewController);
+    {
+        /* xsystem35 never calls bind_drawable; seed the canvas from the window
+         * so the control layer has a size from the first frame either way. */
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        alicehub_zcontrol_note_canvas(w, h);
+    }
     if (!inactive_observer) {
         inactive_observer = [NSNotificationCenter.defaultCenter addObserverForName:UISceneWillDeactivateNotification
             object:native.windowScene queue:nil usingBlock:^(NSNotification *notification) {
@@ -347,6 +359,9 @@ void alicehub_ios_bind_drawable(SDL_Window *window, const SDL_Rect *viewport)
     int w, h, drawable_w, drawable_h;
     SDL_GetWindowSize(window, &w, &h);
     SDL_GL_GetDrawableSize(window, &drawable_w, &drawable_h);
+    /* Canvas for the control layer: the window in points (the space SDL
+     * pointer events use), letterbox included. */
+    alicehub_zcontrol_note_canvas(w, h);
     if (w > 0 && h > 0 && drawable_w > 0 && drawable_h > 0) {
         if (w != h && drawable_w != drawable_h && (w > h) != (drawable_w > drawable_h) &&
             viewport->w > 0 && viewport->h > 0) {
