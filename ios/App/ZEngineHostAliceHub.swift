@@ -143,13 +143,19 @@ final class ZEngineHostAliceHub: ZEngineHost {
 
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { notWired("writeGlobalInt") }
 
-    /// The engine's own speed control (`modifier_api_set_game_speed`, xsystem4). The page's 0.5…8 multiplier is a
-    /// percentage for the engine, which clamps it itself (`xsystem4/src/modifier.c:10652`).
+    /// One speed entry for both engines (#W2563): the bridge picks the running engine and answers with the value it
+    /// actually holds, so a clamped request is visible instead of silently ignored. `-2` = no engine selected yet.
     func setSpeed(_ speed: Float) -> Int32 {
         let pct = Int32((speed * 100).rounded())
-        modifier_api_set_game_speed(pct)
-        NSLog("[ZControl] alicehub host op=setSpeed pct=%d", pct)
-        return 0
+        let actual = alicehub_zcontrol_set_game_speed(pct)
+        NSLog("[ZControl] alicehub host op=setSpeed request=%d actual=%d", pct, actual)
+        return actual >= 0 ? 0 : actual
+    }
+
+    func gameSpeed() -> Int32 {
+        let actual = alicehub_zcontrol_get_game_speed()
+        if actual < 0 { NSLog("[ZControl] alicehub host op=gameSpeed unavailable code=%d", actual) }
+        return actual
     }
 
     // MARK: - The pages' own data (W2547)

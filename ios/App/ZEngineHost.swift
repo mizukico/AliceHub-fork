@@ -53,6 +53,8 @@ protocol ZEngineHost: AnyObject {
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32
     /// The game's speed multiplier (0.5 … 8).
     func setSpeed(_ speed: Float) -> Int32
+    /// The speed the engine actually holds, in percent (50 … 800); negative when it cannot say.
+    func gameSpeed() -> Int32
 
     // MARK: - The pages' own data (W2547)
 
@@ -116,6 +118,7 @@ final class ZEngineHostStub: ZEngineHost {
                         _ out: UnsafeMutablePointer<Int64>!) -> Int32 { unsupported("readGlobalInts") }
     func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { unsupported("writeGlobalInt") }
     func setSpeed(_ speed: Float) -> Int32 { unsupported("setSpeed") }
+    func gameSpeed() -> Int32 { unsupported("gameSpeed") }
 
     func applyGamepadJSON(_ json: String) -> Int32 { unsupported("applyGamepadJSON") }
     func modifierFields() -> [ZModifierField] { [] }

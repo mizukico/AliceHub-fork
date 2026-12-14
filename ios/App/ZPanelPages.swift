@@ -817,6 +817,14 @@ final class ZModifierPageView: UIView {
     }
 
     private func speedRow() -> UIView {
+        // Start on what the engine holds, not on last session's local value (#W2563). -2 (no engine yet) keeps the
+        // local default and only logs.
+        let live = ZHost.engine.gameSpeed()
+        if live > 0 {
+            speed = min(8, max(0.5, Double(live) / 100))
+        } else {
+            NSLog("[ZControl] game speed read back code=%d, keeping local default %.2f", live, speed)
+        }
         let value = UILabel()
         value.font = ZPanelUI.monoFont
         value.textColor = ZPanelUI.inkSecondary
@@ -858,7 +866,18 @@ final class ZModifierPageView: UIView {
         speedLabel?.text = String(format: "%.2f×", speed)
         UserDefaults.standard.set(speed, forKey: ZGameOptions.speedKey(game.id))
         let code = ZTimed("engine speed") { ZHost.engine.setSpeed(Float(speed)) }
-        if code < 0 { showFieldHint(ZHubLanguage.text("Game speed is not available on this engine")) }
+        guard code >= 0 else {
+            // No engine yet (`-2`): keep what the user set, claim nothing, no notice (#W2563).
+            NSLog("[ZControl] game speed not applied code=%d", code)
+            return
+        }
+        // Show the value the engine actually holds: a clamped request springs the slider back (#W2563).
+        let live = ZHost.engine.gameSpeed()
+        guard live > 0 else { return }
+        speed = min(8, max(0.5, Double(live) / 100))
+        slider.value = Float(speed)
+        speedLabel?.text = String(format: "%.2f×", speed)
+        NSLog("[ZControl] game speed live=%d slider=%.2f", live, speed)
     }
 
     private func characterRow(_ spec: CharacterModifierSpec) -> UIView {
