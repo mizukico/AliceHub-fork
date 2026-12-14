@@ -44,23 +44,22 @@ final class ZEngineHostAliceHub: ZEngineHost {
         return code
     }
 
-    /// The movie flag comes from AliceHub's own frame callback
-    /// (`alicehub_ios_gamepad_frame` carries it; the bridge stores it every frame).
     func isModalMoviePlaying() -> Bool { alicehub_zcontrol_movie_playing() != 0 }
 
     func stepCount() -> Int64 { Int64(notWired("stepCount")) }
 
-    /// The engine's canvas, in points — the space SDL pointer events use, so the
-    /// overlay's own points map 1:1. Falls back to the window when the engine has
-    /// not reported a drawable yet.
+    /// The engine's own canvas (letterbox excluded); the window's pixels are only a fallback for a bridge that is not
+    /// answering yet.
     func canvasSize() -> CGSize {
-        var w: Int32 = 0
-        var h: Int32 = 0
-        if alicehub_zcontrol_canvas_size(&w, &h) == 0, w > 0, h > 0 {
-            return CGSize(width: Int(w), height: Int(h))
+        var width: Int32 = 0
+        var height: Int32 = 0
+        if alicehub_zcontrol_canvas_size(&width, &height) == 0, width > 1, height > 1 {
+            return CGSize(width: CGFloat(width), height: CGFloat(height))
         }
         guard let window else { return CGSize(width: 1, height: 1) }
-        return window.bounds.size
+        let scale = window.screen.scale
+        return CGSize(width: max(1, window.bounds.width * scale),
+                      height: max(1, window.bounds.height * scale))
     }
 
     // MARK: - Input
@@ -79,6 +78,23 @@ final class ZEngineHostAliceHub: ZEngineHost {
 
     func sendMouseWheel(_ delta: Int32) -> Int32 {
         send(InputOp.mouseWheel, Int(delta), 0)
+    }
+
+    func sendPointer(_ x: Int32, _ y: Int32) -> Int32 {
+        let code = alicehub_zcontrol_send_pointer(x, y)
+        if code < 0 {
+            lock.lock()
+            let first = reported.insert("sendPointer").inserted
+            lock.unlock()
+            if first { NSLog("[ZControl] alicehub host op=sendPointer code=%d not delivered", code) }
+        }
+        return code
+    }
+
+    func cancelInput() -> Int32 {
+        let code = alicehub_zcontrol_cancel_input()
+        NSLog("[ZControl] alicehub host op=cancelInput code=%d", code)
+        return code
     }
 
     func setCursorMode(_ on: Bool) -> Int32 {
@@ -130,6 +146,26 @@ final class ZEngineHostAliceHub: ZEngineHost {
         let code = json.withCString { alicehub_zcontrol_apply_gamepad_json($0) }
         NSLog("[ZControl] alicehub host op=applyGamepadJSON bytes=%d code=%d", json.utf8.count, code)
         return code
+    }
+
+    /// Why there are no rows.
+    func modifierStatus() -> ZModifierStatus {
+        let gameID = String(cString: modifier_api_current_game())
+        if gameID.isEmpty {
+            NSLog("[ZControl] modifier status=engine-not-ready (the engine reports no game yet)")
+            return .engineNotReady
+        }
+        guard let game = ModifierBridge.currentGame() else {
+            NSLog("[ZControl] modifier status=no-field-table game=%@", gameID)
+            return .noFieldTable
+        }
+        let panel = ModifierGamePanel.all.first { $0.game.id == game.id }
+        if panel == nil, game.locks.isEmpty {
+            NSLog("[ZControl] modifier status=no-field-table game=%@", game.id)
+            return .noFieldTable
+        }
+        NSLog("[ZControl] modifier status=ready game=%@", game.id)
+        return .ready
     }
 
     /// AliceHub's own modifier, as rows: the panel's resource fields with their live values, then the lock bits.

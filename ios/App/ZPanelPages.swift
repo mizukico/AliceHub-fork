@@ -337,6 +337,8 @@ final class ZModifierPageView: UIView {
     private var notice: UILabel?
     /// Rows the host exposes (AliceHub's own modifier), and the hint line for a refused apply (W2547).
     private var hostFields: [ZModifierField] = []
+    /// What the host said the last time the rows were read (#W2555).
+    private var hostStatus: ZModifierStatus = .engineNotReady
     private var fieldHint: UILabel?
 
     private var charSpec: CharacterModifierSpec? { game.catalog?.characterModifier }
@@ -631,6 +633,12 @@ final class ZModifierPageView: UIView {
             buildHostFieldPage()
             return
         }
+        // No rows: an engine that is not ready yet, or a game the host's modifier has no table for (#W2555). Never a
+        // blank page, and never the AGE address page, which a non-AGE game cannot fill.
+        if hostStatus != .ready || game.catalog == nil {
+            buildHostStatusPage()
+            return
+        }
 
         var sections: [UIView] = []
         sections.append(ZPanelSectionView(title: ZHubLanguage.text("Game speed"), rows: [speedRow()]))
@@ -679,18 +687,53 @@ final class ZModifierPageView: UIView {
     // MARK: - The host's own modifier (W2547)
 
     /// Reads the host's field list off the main thread (it can wait for the engine) and rebuilds when it arrived.
-    private func loadHostFields() {
+    /// While the engine is not ready the page asks again, up to ten seconds, then says so and stops (#W2555).
+    private func loadHostFields(attempt: Int = 0) {
         engineQueue.async { [weak self] in
-            let fields = ZHost.engine.modifierFields()
+            let status = ZHost.engine.modifierStatus()
+            let fields = status == .ready ? ZHost.engine.modifierFields() : []
             DispatchQueue.main.async {
                 guard let self, !self.cancelled else { return }
+                self.hostStatus = status
                 self.hostFields = fields
-                if !fields.isEmpty {
-                    self.buildReason = "fields"
-                    self.buildPage()
+                self.buildReason = fields.isEmpty ? "empty" : "fields"
+                self.buildPage()
+                if fields.isEmpty, status == .engineNotReady, attempt < 20 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        self?.loadHostFields(attempt: attempt + 1)
+                    }
                 }
             }
         }
+    }
+
+    /// The page when there is nothing to show: one honest line, in Chinese, and a manual retry.
+    private func buildHostStatusPage() {
+        let line: String
+        switch hostStatus {
+        case .engineNotReady:
+            line = ZHubLanguage.text("The engine is not ready yet; the modifier data cannot be read")
+        case .noFieldTable, .ready:
+            line = ZHubLanguage.text("This game has no modifier data")
+        }
+        let retry = UIButton(type: .system)
+        retry.setTitle(ZHubLanguage.text("Refresh"), for: .normal)
+        retry.titleLabel?.font = ZPanelUI.valueFont
+        retry.setTitleColor(ZPanelUI.ink, for: .normal)
+        retry.addAction(UIAction { [weak self] _ in self?.loadHostFields() }, for: .touchUpInside)
+        let sections: [UIView] = [
+            ZPanelSectionView(title: ZHubLanguage.text("Modifier"),
+                              rows: [ZPanelRow(line), ZPanelRow(ZHubLanguage.text("Refresh"), control: retry)])
+        ]
+        page = ZPanelScrollPage(sections: sections, name: "modifier")
+        addSubview(page)
+        NSLayoutConstraint.activate([
+            page.leadingAnchor.constraint(equalTo: leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: trailingAnchor),
+            page.topAnchor.constraint(equalTo: topAnchor),
+            page.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        NSLog("[ZControl] modifier page empty status=%@", hostStatus == .engineNotReady ? "engine-not-ready" : "no-field-table")
     }
 
     /// The page when the host has its own modifier: one section, one row per field, the same rows and chips the AGE page
@@ -814,7 +857,8 @@ final class ZModifierPageView: UIView {
         speed = Double(slider.value)
         speedLabel?.text = String(format: "%.2f×", speed)
         UserDefaults.standard.set(speed, forKey: ZGameOptions.speedKey(game.id))
-        ZTimed("engine speed") { ZHost.engine.setSpeed(Float(speed)) }
+        let code = ZTimed("engine speed") { ZHost.engine.setSpeed(Float(speed)) }
+        if code < 0 { showFieldHint(ZHubLanguage.text("Game speed is not available on this engine")) }
     }
 
     private func characterRow(_ spec: CharacterModifierSpec) -> UIView {
@@ -1297,15 +1341,27 @@ final class ZGamepadPageView: UIView {
         NSLog("[ZControl] gamepad profile saved game=%@", gameID ?? "global")
     }
 
-    /// Hands the profile the page just edited to the engine. A refusal is shown on the page, never swallowed (W2547).
+    /// Hands the profile the page just edited to the engine, in the engine's own schema (#W2555): unknown keys are
+    /// dropped silently by the engine, so the payload is built by `engineJSON()` and checked before it leaves.
     private func applyProfileToEngine() {
-        guard let data = try? JSONEncoder().encode(profile),
+        let payload = profile.engineJSON()
+        let physical = payload["physical"] as? [String: Any]
+        let bindings = physical?["bindings"] as? [String: Any]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let json = String(data: data, encoding: .utf8) else {
             NSLog("[ZControl] gamepad json encode failed")
+            showEngineHint(ZHubLanguage.text("The engine did not accept this profile."))
+            return
+        }
+        guard physical != nil, bindings?.count == 17 else {
+            NSLog("[ZControl] gamepad json self-check failed physical=%@ bindings=%d",
+                  physical == nil ? "nil" : "ok", bindings?.count ?? -1)
+            showEngineHint(ZHubLanguage.text("The engine did not accept this profile."))
             return
         }
         let code = ZHost.engine.applyGamepadJSON(json)
-        NSLog("[ZControl] gamepad engine json bytes=%d code=%d", json.utf8.count, code)
+        NSLog("[ZControl] gamepad engine json keys=%d bindings=17 bytes=%d code=%d",
+              physical?.count ?? 0, json.utf8.count, code)
         if code != 0 { showEngineHint(ZHubLanguage.text("The engine did not accept this profile.")) }
     }
 

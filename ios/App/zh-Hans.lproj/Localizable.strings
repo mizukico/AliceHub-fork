@@ -1346,3 +1346,9 @@
 // zcontrol (#W2551): lock row
 "On" = "开";
 "Off" = "关";
+"Screenshot is not available on this engine" = "这个引擎不支持截图";
+"Return to title is not available on this engine" = "这个引擎不支持返回标题";
+"Game speed is not available on this engine" = "这个引擎不支持修改游戏速度";
+"Refresh" = "刷新";
+"The engine is not ready yet; the modifier data cannot be read" = "引擎尚未就绪，暂时读不到修改器数据";
+"This game has no modifier data" = "当前游戏没有可用的修改器数据";

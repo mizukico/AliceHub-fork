@@ -1918,9 +1918,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         let size = canvas()
         let x = Int32(size.width / 2)
         let y = Int32(size.height / 2)
-        NSLog("[ZControl] input move before xy=(%d,%d) believed=%d", x, y, believedButton)
-        _ = ZHost.engine.sendMouseMove(x, y)
-        NSLog("[ZControl] input move after xy=(%d,%d)", x, y)
+        NSLog("[ZControl] pointer to xy=(%d,%d) believed=%d", x, y, believedButton)
+        _ = ZHost.engine.sendPointer(x, y)
         // Wheel UP (+120), six notches. The engine maps delta > 0 to the game's WheelKeyUpAction and delta < 0 to
         // WheelKeyDownAction (openmaid/engine/Ome.Engine.Vm/VirtualMachine.cs:433, reached through
         // InputAndWaits.Events.cs:210-227); the backlog is bound to the wheel-up action in AGE, so the old -120 sent six
@@ -1929,6 +1928,39 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         for _ in 0..<6 { _ = ZHost.engine.sendMouseWheel(120) }
         UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text("Session log"))
         NSLog("[ZControl] session log wheel sign=up steps=6 x=%d y=%d", x, y)
+    }
+
+    /// One line of small text above the bar for a control the host cannot serve (#W2555). It takes no touches and
+    /// fades by itself, so an unsupported control is visible instead of silent.
+    private func showHostNotice(_ text: String) {
+        NSLog("[ZControl] host notice=%@", text)
+        let label = UILabel()
+        label.text = text
+        label.textColor = .white
+        label.backgroundColor = UIColor(white: 0.12, alpha: 0.86)
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.layer.cornerRadius = 8
+        label.layer.cornerCurve = .continuous
+        label.layer.masksToBounds = true
+        label.isUserInteractionEnabled = false
+        let attributes: [NSAttributedString.Key: Any] = [.font: label.font as Any]
+        let measured = (text as NSString).size(withAttributes: attributes).width + 28
+        let width = min(bounds.width * 0.7, max(140, ceil(measured)))
+        let y = max(8, bar.frame.minY - 38)
+        label.frame = CGRect(x: bounds.midX - width / 2, y: y, width: width, height: 28)
+        addSubview(label)
+        label.alpha = 0
+        UIView.animate(withDuration: 0.16, delay: 0, options: .curveEaseOut) {
+            label.alpha = 1
+        } completion: { _ in
+            UIView.animate(withDuration: 0.24, delay: 1.8, options: .curveEaseIn) {
+                label.alpha = 0
+            } completion: { _ in
+                label.removeFromSuperview()
+            }
+        }
     }
 
     // MARK: - Long-press menu
@@ -2475,10 +2507,14 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         case "page-down": tapKey(34)
         case "up", "down", "left", "right":
             holdKey(sender.accessibilityIdentifier ?? "")
-        case "screenshot": runtime?.screenshot()
+        case "screenshot":
+            let code = ZHost.engine.screenshot()
+            if code < 0 { showHostNotice(ZHubLanguage.text("Screenshot is not available on this engine")) }
         case "modifier": presentModifier()
         case "settings": presentGamepadSettings()
-        case "title": _ = ZHost.engine.requestReturnToTitle()
+        case "title":
+            let code = ZHost.engine.requestReturnToTitle()
+            if code < 0 { showHostNotice(ZHubLanguage.text("Return to title is not available on this engine")) }
         case "mouse": toggleMouseMode()
         case "speed": cycleSpeed()
         case "export-logs": exportLogs()
@@ -2506,21 +2542,15 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     /// ONS reads the mouse as a *state* (`set_pointer` / `set_mouse`) and derives down/up by diffing consecutive engine
     /// ticks. Sending down and up in the same runloop therefore produces no click at all (#W1173). The pointer is
     /// written first, then the button goes down, and the release waits at least one tick.
+    /// One atomic click at the pointer: aim, press, release (#W2555). No delayed release and no press without a
+    /// position — the engine reads the mouse as a state, so one turn with press+release is one click.
     private func synthesizeClick(button: Int32, label: String) {
         let (x, y) = cursorPixels()
-        // The bridge presses now and releases on the engine's own tick, which is the rule the Switch build follows
-        // (main_sdl.c:1568); a timer here cannot know where the tick boundary is (#W1179).
-        NSLog("[ZControl] input click before btn=%d xy=(%d,%d) believed=%d", button, x, y, believedButton)
+        _ = ZHost.engine.sendPointer(x, y)
         _ = ZHost.engine.sendMouseButton(button, pressed: true)
-        believedButton = button
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            _ = ZHost.engine.sendMouseButton(button, pressed: false)
-        }
-        NSLog("[ZControl] input click after btn=%d believed=%d", button, believedButton)
-        // The release tick count is the bridge's business: it logs `click btn=… releaseAfterTick=…` itself, so a number
-        // written here would contradict it whenever the bridge changes (#W1241).
-        NSLog("[ZControl] mouse click engine xy=(%d,%d) button=%d label=%@",
-              x, y, button, label)
+        _ = ZHost.engine.sendMouseButton(button, pressed: false)
+        believedButton = -1
+        NSLog("[ZControl] mouse click engine xy=(%d,%d) button=%d label=%@", x, y, button, label)
     }
 
     private func leftClick() {
@@ -3091,9 +3121,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         cursorPoint.y = min(1, max(0, cursorPoint.y + delta.y * speed.scale / (size.height * fit)))
         layoutCursor()
         let (x, y) = cursorPixels()
-        NSLog("[ZControl] input move before xy=(%d,%d) believed=%d", x, y, believedButton)
-        _ = ZHost.engine.sendMouseMove(x, y)
-        NSLog("[ZControl] input move after xy=(%d,%d)", x, y)
+        NSLog("[ZControl] pointer to xy=(%d,%d) believed=%d", x, y, believedButton)
+        _ = ZHost.engine.sendPointer(x, y)
         // The slide evidence: the finger delta and the cursor delta it produced, in the same units (normalised cursor
         // space), so "cursor moved ≈ finger moved × speed" can be checked without guessing.
         if ZControlOverlay.perfTrace {
@@ -3170,11 +3199,10 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
 
     @objc private func releaseAllInputs() {
-        // A synthesised click is press-then-release; if the app resigns between the two, release it here so the game is
-        // not left with a held button (#W1161 1).
-        guard believedButton >= 0 else { return }
-        _ = ZHost.engine.sendMouseButton(believedButton, pressed: false)
-        NSLog("[ZControl] release inputs button=%d", believedButton)
+        // The host lifts every key and button this layer pressed (#W2555: cancel input), whatever our own copy of the
+        // pressed button says.
+        let code = ZHost.engine.cancelInput()
+        if code < 0 { NSLog("[ZControl] cancel input failed code=%d", code) }
         believedButton = -1
     }
 

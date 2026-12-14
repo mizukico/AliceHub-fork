@@ -97,6 +97,63 @@ struct ZGamepadProfile: Codable {
     }
 }
 
+extension ZGamepadProfile {
+    /// The JSON the engine actually reads (`input.c:4047-4123`): it silently ignores unknown keys, so only its own
+    /// `physical` / `virtual` / `bindings` are sent. Fields the engine has no key for stay local (#W2555).
+    func engineJSON() -> [String: Any] {
+        func mode(_ value: PadAxisMode) -> Int {
+            switch value {
+            case .none: return 0
+            case .cursor: return 1
+            case .arrows: return 2
+            case .wasd: return 3
+            case .wheel: return 4
+            case .joystick: return 5
+            }
+        }
+        /** 1 = virtual key, 2 = mouse button, 3 = wheel, 4 = Ctrl, 6 = key combination, 7 = EMU command. */
+        func kind(_ value: ZPadAction.Kind) -> Int {
+            switch value {
+            case .key, .joyButton: return 1
+            case .mouse: return 2
+            case .wheel: return 3
+            case .skip: return 4
+            case .combination: return 6
+            case .menu, .toggleTouch, .toggleCursor, .screenshot: return 7
+            case .none: return 1
+            }
+        }
+        let slots = ZGamepadProfile.slots
+        var bindings: [String: Any] = [:]
+        for index in 0..<17 {
+            let action = index < slots.count ? binding(for: slots[index]) : ZPadAction()
+            bindings[String(index)] = [
+                "type": kind(action.kind),
+                "code": Int(action.code),
+                "code2": Int(action.modifier),
+                "toggle": action.toggle ? 1 : 0
+            ]
+        }
+        return [
+            "physical": [
+                "enabled": controllerEnabled ? 1 : 0,
+                "swapAbXy": swapFaceButtons ? 1 : 0,
+                "leftStickMode": mode(stick),
+                "rightStickMode": mode(rightStick),
+                "dpadMode": mode(dpad),
+                "deadzonePct": min(45, max(5, Int((deadZone * 100).rounded()))),
+                "cursorSpeedPct": min(300, max(20, Int((cursorSpeed * 100).rounded()))),
+                "rumbleEnabled": (rumbleEnabled ?? false) ? 1 : 0,
+                "bindings": bindings
+            ],
+            "virtual": [
+                "leftStickMode": mode(stick),
+                "rightStickMode": mode(rightStick)
+            ]
+        ]
+    }
+}
+
 enum ZGamepadProfiles {
     private static func key(_ game: String?) -> String {
         "zcontrol.gamepad." + (game.map { Data($0.utf8).base64EncodedString() } ?? "global")

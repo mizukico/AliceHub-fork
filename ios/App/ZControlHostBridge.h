@@ -1,14 +1,12 @@
 #pragma once
 
-// The C hooks the control layer needs from AliceHub's app side.
+// The three C hooks the control layer needs from AliceHub's app side.
 //
-// Input goes out as real SDL events (the engine polls that queue already), so
-// no engine export is needed for keys, mouse or wheel. Canvas size, the movie
-// flag and the engine kind arrive through the note_* setters, which the app's
-// platform file calls as the engine reports them.
+// The engine bridge fills them in next round (SDL_PushEvent / the presentation gate). Until then every one of them is a
+// weak symbol defined in ZControlHostBridge.c and answers -1, so this layer links, builds and runs without them.
 //
-// `alicehub_ios_request_quit` is AliceHub's own (ios/EnginePlatform.h); the
-// strong definition in the app wins over the empty fallback here.
+// `alicehub_ios_request_quit` is AliceHub's own (ios/EnginePlatform.h); the strong definition in the app wins over the
+// empty fallback here.
 
 #include <stdint.h>
 
@@ -16,18 +14,14 @@
 extern "C" {
 #endif
 
-// The operations `alicehub_zcontrol_send_input` carries. Macros, not an enum,
-// so both C and Swift read the same plain integers.
+// The operations `alicehub_zcontrol_send_input` carries. One function with an op code keeps the surface small: the
+// engine bridge turns each into one SDL event. Macros, not an enum, so both C and Swift read the same plain integers.
 //
 //   KEY          a = virtual key (PC code, 27 = Esc), b = 1 pressed / 0 released
 //   MOUSE_BUTTON a = mouse button (0 left, 1 right),  b = 1 pressed / 0 released
-//   MOUSE_MOVE   a = dx, b = dy (relative, canvas points)
-//   MOUSE_WHEEL  a = wheel delta (+120 or +1 = one notch up; only the sign matters)
+//   MOUSE_MOVE   a = dx, b = dy (relative, canvas pixels)
+//   MOUSE_WHEEL  a = wheel delta (+120 one notch up)
 //   CURSOR_MODE  a = 1 enter cursor mode / 0 leave it
-//
-// Absolute pointer movement has its own entry (alicehub_zcontrol_send_pointer):
-// the control layer models an absolute canvas cursor, and a relative API cannot
-// express "put the pointer here" without the park-then-walk trick.
 #define ALICEHUB_ZC_INPUT_KEY 1
 #define ALICEHUB_ZC_INPUT_MOUSE_BUTTON 2
 #define ALICEHUB_ZC_INPUT_MOUSE_MOVE 3
@@ -40,31 +34,23 @@ int alicehub_zcontrol_install(void);
 /// Freezes (1) or resumes (0) the presentation of new frames. 0 = ok.
 int alicehub_zcontrol_set_present_hold(int on);
 
-/// One input event (see the op codes above). 0 = delivered, -1 = bad argument,
-/// -2 = SDL refused the event / the engine kind is unknown.
+/// One input event (see the op codes above). 0 = delivered.
 int alicehub_zcontrol_send_input(int op, int a, int b);
 
-/// Absolute pointer position, in canvas points. 0 = delivered.
-int alicehub_zcontrol_send_pointer(int x, int y);
-
-/// The engine's canvas size in points (the window the game draws into,
-/// letterbox included — the same space SDL pointer events use).
-/// 0 = ok, -1 = null out pointers, -2 = the canvas is not known yet.
-int alicehub_zcontrol_canvas_size(int *w, int *h);
-
-/// 1 while the engine is playing a movie (from alicehub_ios_gamepad_frame).
-int alicehub_zcontrol_movie_playing(void);
-
-/// Releases every key and mouse button this bridge pressed. 0 = ok.
-int alicehub_zcontrol_cancel_input(void);
-
-/// One JSON object from the gamepad page, in the engine's schema. 0 = accepted.
+/// One JSON object from the gamepad page, in the engine's own schema. 0 = accepted.
 int alicehub_zcontrol_apply_gamepad_json(const char *json);
 
-/* App -> bridge state. Called from ios/EnginePlatform.m. */
-void alicehub_zcontrol_note_movie(int movie);
-void alicehub_zcontrol_note_canvas(int width, int height);
-void alicehub_zcontrol_note_engine(int kind);
+/// The pointer at an absolute canvas point (the game's own coordinates, letterbox excluded). 0 = delivered.
+int alicehub_zcontrol_send_pointer(int x, int y);
+
+/// The canvas the game draws into, in points. 0 = ok.
+int alicehub_zcontrol_canvas_size(int *width, int *height);
+
+/// 1 while a modal movie is playing.
+int alicehub_zcontrol_movie_playing(void);
+
+/// Lifts every key and button the layer has pressed. 0 = ok.
+int alicehub_zcontrol_cancel_input(void);
 
 /// AliceHub's quit entry point (ios/EnginePlatform.h). Declared here so this file compiles on its own.
 void alicehub_ios_request_quit(void);

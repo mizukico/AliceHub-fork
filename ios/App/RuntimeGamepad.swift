@@ -13,10 +13,10 @@ final class RuntimeGamepad: UIView {
         alicehub_ios_set_gamepad_callbacks({ window in
             guard let window, let session = RuntimeGamepad.session else { return }
             RuntimeGamepad.overlay?.removeFromSuperview()
+            // The upstream pad layer is not hung at all (#W2555): the control layer is the only thing on the picture,
+            // touch body and cursor included. The object still exists because it applies the profile and answers the
+            // engine's INPUT_EMU commands.
             let overlay = RuntimeGamepad(game: session.game, engine: session.engine)
-            overlay.frame = window.bounds
-            overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            window.addSubview(overlay)
             RuntimeGamepad.overlay = overlay
             // The portable control layer sits above everything: it is the only menu entry on screen (#W2541).
             if ZControlOverlayHost.installed == nil, ZControlOverlayHost().install(in: window) != 0 {

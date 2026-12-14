@@ -1402,3 +1402,9 @@
 // zcontrol (#W2551): lock row
 "On" = "オン";
 "Off" = "オフ";
+"Screenshot is not available on this engine" = "Screenshot is not available on this engine";
+"Return to title is not available on this engine" = "Return to title is not available on this engine";
+"Game speed is not available on this engine" = "Game speed is not available on this engine";
+"Refresh" = "Refresh";
+"The engine is not ready yet; the modifier data cannot be read" = "The engine is not ready yet; the modifier data cannot be read";
+"This game has no modifier data" = "This game has no modifier data";

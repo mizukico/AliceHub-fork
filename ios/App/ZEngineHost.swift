@@ -27,6 +27,10 @@ protocol ZEngineHost: AnyObject {
     func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32
     /// Moves the host's pointer by a relative delta, in canvas pixels.
     func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32
+    /// Puts the host's pointer at an absolute canvas point: the only way to aim without drift.
+    func sendPointer(_ x: Int32, _ y: Int32) -> Int32
+    /// Lifts every key and button the layer has pressed.
+    func cancelInput() -> Int32
     /// A wheel delta: +120 is one notch up, -120 one notch down.
     func sendMouseWheel(_ delta: Int32) -> Int32
     /// Tells the host the overlay is driving the pointer (its own cursor may step aside).
@@ -56,6 +60,8 @@ protocol ZEngineHost: AnyObject {
     func applyGamepadJSON(_ json: String) -> Int32
     /// The modifier rows the host exposes for the running game: its own ids, values and locks.
     func modifierFields() -> [ZModifierField]
+    /// Why `modifierFields()` is empty, when it is: no field table for this game, or the engine is not ready yet.
+    func modifierStatus() -> ZModifierStatus
     /// Applies changed rows, keyed by the ids `modifierFields()` returned.
     func modifierApply(_ changes: [String: Any]) -> Int32
 }
@@ -96,6 +102,8 @@ final class ZEngineHostStub: ZEngineHost {
     func sendKey(_ vk: Int32, pressed: Bool) -> Int32 { unsupported("sendKey") }
     func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32 { unsupported("sendMouseButton") }
     func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32 { unsupported("sendMouseMove") }
+    func sendPointer(_ x: Int32, _ y: Int32) -> Int32 { unsupported("sendPointer") }
+    func cancelInput() -> Int32 { unsupported("cancelInput") }
     func sendMouseWheel(_ delta: Int32) -> Int32 { unsupported("sendMouseWheel") }
     func setCursorMode(_ on: Bool) -> Int32 { unsupported(on ? "setCursorMode(1)" : "setCursorMode(0)") }
 
@@ -111,5 +119,6 @@ final class ZEngineHostStub: ZEngineHost {
 
     func applyGamepadJSON(_ json: String) -> Int32 { unsupported("applyGamepadJSON") }
     func modifierFields() -> [ZModifierField] { [] }
+    func modifierStatus() -> ZModifierStatus { .engineNotReady }
     func modifierApply(_ changes: [String: Any]) -> Int32 { unsupported("modifierApply") }
 }

@@ -26,6 +26,16 @@ struct ModifierPreset: Decodable, Identifiable {
 
 
 
+/// Why the host's modifier has no rows to show.
+enum ZModifierStatus {
+    /// Rows are available (or the host simply has not said otherwise).
+    case ready
+    /// The engine has not reached the game yet: retrying a moment later can succeed.
+    case engineNotReady
+    /// This game has no field table in the host's modifier at all.
+    case noFieldTable
+}
+
 /// One row the host's modifier exposes: its own id (never renamed), a title, the current value and whether the row is a
 /// lock (tapping it flips it) instead of a number.
 struct ZModifierField {
