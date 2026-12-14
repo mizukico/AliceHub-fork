@@ -72,23 +72,26 @@ final class ZEngineHostAliceHub: ZEngineHost {
         send(InputOp.mouseButton, Int(button), pressed ? 1 : 0)
     }
 
-    func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32 {
-        send(InputOp.mouseMove, Int(dx), Int(dy))
+    /// Absolute, in window points: the bridge clamps it to the viewport. No motion event goes out (#W2567).
+    func setPointer(_ x: Int32, _ y: Int32) -> Int32 {
+        let code = alicehub_zcontrol_set_pointer(x, y)
+        if code < 0 {
+            lock.lock()
+            let first = reported.insert("setPointer").inserted
+            lock.unlock()
+            if first { NSLog("[ZControl] alicehub host op=setPointer code=%d not delivered", code) }
+        }
+        return code
+    }
+
+    func setCursorVisible(_ on: Bool) -> Int32 {
+        let code = alicehub_zcontrol_set_cursor_visible(on ? 1 : 0)
+        NSLog("[ZControl] alicehub host op=setCursorVisible on=%d code=%d", on ? 1 : 0, code)
+        return code
     }
 
     func sendMouseWheel(_ delta: Int32) -> Int32 {
         send(InputOp.mouseWheel, Int(delta), 0)
-    }
-
-    func sendPointer(_ x: Int32, _ y: Int32) -> Int32 {
-        let code = alicehub_zcontrol_send_pointer(x, y)
-        if code < 0 {
-            lock.lock()
-            let first = reported.insert("sendPointer").inserted
-            lock.unlock()
-            if first { NSLog("[ZControl] alicehub host op=sendPointer code=%d not delivered", code) }
-        }
-        return code
     }
 
     func cancelInput() -> Int32 {
@@ -97,26 +100,15 @@ final class ZEngineHostAliceHub: ZEngineHost {
         return code
     }
 
-    /// The engine's cursor, 0…1 of the picture, plus its own visible flag (#W2565).
-    func cursorState() -> ZCursorState {
-        var x = 0.5
-        var y = 0.5
-        var visible: Int32 = 0
-        guard alicehub_zcontrol_cursor_state(&x, &y, &visible) >= 0 else {
-            return ZCursorState(x: 0.5, y: 0.5, visible: false)
-        }
-        return ZCursorState(x: min(1, max(0, x)), y: min(1, max(0, y)), visible: visible != 0)
+    /// The engine cursor as last reported by the frame callback (#W2567): the bridge never landed a getter, and this is
+    /// the same data the pad layer has always received, in window-normalised 0…1.
+    private var lastCursor = ZCursorState(x: 0.5, y: 0.5, visible: false)
+
+    func noteCursor(x: Double, y: Double, visible: Bool) {
+        lastCursor = ZCursorState(x: min(1, max(0, x)), y: min(1, max(0, y)), visible: visible)
     }
 
-    /// The picture's rect in window points; the bridge falls back to the whole window when the letterbox is unknown.
-    func canvasRect() -> CGRect? {
-        var x = 0.0
-        var y = 0.0
-        var width = 0.0
-        var height = 0.0
-        guard alicehub_zcontrol_canvas_rect(&x, &y, &width, &height) == 0, width > 1, height > 1 else { return nil }
-        return CGRect(x: x, y: y, width: width, height: height)
-    }
+    func cursorState() -> ZCursorState { lastCursor }
 
     func setCursorMode(_ on: Bool) -> Int32 {
         send(InputOp.cursorMode, on ? 1 : 0, 0)

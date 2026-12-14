@@ -1924,11 +1924,10 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     }
 
     private func sessionLog() {
-        let size = canvas()
-        let x = Int32(size.width / 2)
-        let y = Int32(size.height / 2)
-        NSLog("[ZControl] pointer to xy=(%d,%d) believed=%d", x, y, believedButton)
-        _ = ZHost.engine.sendPointer(x, y)
+        let x = Int32(bounds.width / 2)
+        let y = Int32(bounds.height / 2)
+        NSLog("[ZControl] pointer to centre xy=(%d,%d) believed=%d", x, y, believedButton)
+        _ = ZHost.engine.setPointer(x, y)
         // Wheel UP (+120), six notches. The engine maps delta > 0 to the game's WheelKeyUpAction and delta < 0 to
         // WheelKeyDownAction (openmaid/engine/Ome.Engine.Vm/VirtualMachine.cs:433, reached through
         // InputAndWaits.Events.cs:210-227); the backlog is bound to the wheel-up action in AGE, so the old -120 sent six
@@ -3120,19 +3119,17 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
                       self.mouseMode ? "yes" : "no", self.controlsHidden ? "yes" : "no")
                 return
             }
-            // One finger: left on the picture, right on a letterbox bar — the engine's own rule, decided from where
-            // the finger landed, not from where the cursor is (#W2565).
-            let inside = self.isInsidePicture(point)
-            NSLog("[ZControl] mouse tap inside=%@ fingers=%d -> %@ at=(%.1f,%.1f) dt=%.0fms travel=%.1f tap=%d",
-                  inside ? "yes" : "no", 1, inside ? "left" : "right", point.x, point.y,
-                  duration * 1000, travel, taps)
-            self.synthesizeClick(button: inside ? 0 : 1, label: inside ? "left" : "right")
+            // One finger is always the left button, wherever it lands (#W2567): a click goes to the engine's cursor,
+            // so the picture's rectangle has nothing to do with it.
+            NSLog("[ZControl] mouse tap fingers=%d -> left at=(%.1f,%.1f) dt=%.0fms travel=%.1f tap=%d",
+                  1, point.x, point.y, duration * 1000, travel, taps)
+            self.synthesizeClick(button: 0, label: "left")
         }
         mouseLayer.onSecondFinger = { [weak self] point in
             guard let self, self.mouseMode, !self.controlsHidden else { return }
             // Two fingers = right click, fired the moment the second finger lands, before any single-finger tap can
             // resolve into a left click (#W2565).
-            NSLog("[ZControl] mouse tap inside=n/a fingers=%d -> right at=(%.1f,%.1f)", 2, point.x, point.y)
+            NSLog("[ZControl] mouse tap fingers=%d -> right at=(%.1f,%.1f)", 2, point.x, point.y)
             self.synthesizeClick(button: 1, label: "right")
         }
         mouseLayer.onScroll = { [weak self] steps in
@@ -3151,29 +3148,21 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     /// Moves the virtual cursor by the finger's delta, scaled by the mouse speed: ZS is a trackpad, so only the movement
     /// maps to the screen, not the absolute touch position (#W1173 4).
-    /// Trackpad behaviour (#W2565): only the finger's movement goes to the engine, as a relative delta. The engine
-    /// moves its own cursor and reports the new position back, so nothing here computes where it landed.
+    /// Trackpad behaviour (#W2567): the finger's movement updates a local 0…1 window position, and the engine is handed
+    /// the absolute point. x4 reads `SDL_GetMouseState()`, which a pushed motion event never updates, so no motion goes
+    /// out at all; the drawn cursor still follows whatever the engine reports back.
     private func moveCursor(to point: CGPoint) {
         let delta = CGPoint(x: point.x - lastMousePoint.x, y: point.y - lastMousePoint.y)
         lastMousePoint = point
         guard delta.x != 0 || delta.y != 0 else { return }
-        let size = canvas()
-        let scaleX = bounds.width > 1 ? size.width / bounds.width : 1
-        let scaleY = bounds.height > 1 ? size.height / bounds.height : 1
-        let dx = Int32((delta.x * speed.scale * scaleX).rounded())
-        let dy = Int32((delta.y * speed.scale * scaleY).rounded())
-        guard dx != 0 || dy != 0 else { return }
-        _ = ZHost.engine.sendMouseMove(dx, dy)
+        cursorPoint.x = min(1, max(0, cursorPoint.x + delta.x * speed.scale / max(1, bounds.width)))
+        cursorPoint.y = min(1, max(0, cursorPoint.y + delta.y * speed.scale / max(1, bounds.height)))
+        let x = Int32((cursorPoint.x * bounds.width).rounded())
+        let y = Int32((cursorPoint.y * bounds.height).rounded())
+        _ = ZHost.engine.setPointer(x, y)
         if ZControlOverlay.perfTrace {
-            NSLog("[ZControl] mouse move fingerDelta=(%.1f,%.1f)pt canvas=(%d,%d)", delta.x, delta.y, dx, dy)
+            NSLog("[ZControl] mouse move fingerDelta=(%.1f,%.1f)pt pointer=(%d,%d)", delta.x, delta.y, x, y)
         }
-    }
-
-    /// Is the finger on the picture (or on a letterbox bar)? The rect is the engine's own, asked at every tap; it is
-    /// used only for this decision (#W2565).
-    private func isInsidePicture(_ point: CGPoint) -> Bool {
-        guard let rect = ZHost.engine.canvasRect() else { return true }
-        return rect.contains(point)
     }
 
     private func buildCursor() {
@@ -3210,6 +3199,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         // Tell the host: it may hide its own virtual controls and show the game cursor while we drive the pointer.
         let code = ZHost.engine.setCursorMode(on)
         if code < 0 { NSLog("[ZControl] cursor mode failed code=%d", code) }
+        let visible = ZHost.engine.setCursorVisible(on)
+        if visible < 0 { NSLog("[ZControl] cursor visible failed code=%d", visible) }
     }
 
     private func canvas() -> CGSize {

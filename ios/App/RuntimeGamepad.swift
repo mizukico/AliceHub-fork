@@ -290,6 +290,8 @@ final class RuntimeGamepad: UIView {
     }
 
     private func update(x: Float, y: Float, cursor: Bool, movie: Bool, ctrl: Bool) {
+        // The control layer draws its own cursor from the same values (#W2567).
+        ZControlOverlayHost.installed?.noteCursor(x: Double(x), y: Double(y), visible: cursor)
         let showCursor = cursor && menuPanel.isHidden && editor == nil && guideSheet == nil
         if cursorView.isHidden == showCursor { cursorView.isHidden = !showCursor }
         if showCursor {

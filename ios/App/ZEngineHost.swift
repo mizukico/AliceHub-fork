@@ -32,16 +32,15 @@ protocol ZEngineHost: AnyObject {
     func sendKey(_ vk: Int32, pressed: Bool) -> Int32
     /// A mouse button by index (0 left, 1 right), pressed or released at the host's pointer.
     func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32
-    /// Moves the host's pointer by a relative delta, in canvas pixels.
-    func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32
-    /// Puts the host's pointer at an absolute canvas point: the only way to aim without drift.
-    func sendPointer(_ x: Int32, _ y: Int32) -> Int32
+    /// Puts the host's pointer at an absolute point, in window points (the host clamps it to its viewport). x4 reads
+    /// `SDL_GetMouseState()`, which a pushed motion event never updates, so this is the only call that moves a cursor.
+    func setPointer(_ x: Int32, _ y: Int32) -> Int32
+    /// Shows (`true`) or hides the host's own cursor, for entering and leaving mouse mode.
+    func setCursorVisible(_ on: Bool) -> Int32
     /// Lifts every key and button the layer has pressed.
     func cancelInput() -> Int32
     /// The engine's own cursor (#W2565): the layer only draws it, it never moves it.
     func cursorState() -> ZCursorState
-    /// The picture's rectangle on screen, in window points. Used only to tell "on the game" from "on the bars".
-    func canvasRect() -> CGRect?
     /// A wheel delta: +120 is one notch up, -120 one notch down.
     func sendMouseWheel(_ delta: Int32) -> Int32
     /// Tells the host the overlay is driving the pointer (its own cursor may step aside).
@@ -114,11 +113,10 @@ final class ZEngineHostStub: ZEngineHost {
 
     func sendKey(_ vk: Int32, pressed: Bool) -> Int32 { unsupported("sendKey") }
     func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32 { unsupported("sendMouseButton") }
-    func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32 { unsupported("sendMouseMove") }
-    func sendPointer(_ x: Int32, _ y: Int32) -> Int32 { unsupported("sendPointer") }
+    func setPointer(_ x: Int32, _ y: Int32) -> Int32 { unsupported("setPointer") }
+    func setCursorVisible(_ on: Bool) -> Int32 { unsupported("setCursorVisible") }
     func cancelInput() -> Int32 { unsupported("cancelInput") }
     func cursorState() -> ZCursorState { ZCursorState(x: 0.5, y: 0.5, visible: false) }
-    func canvasRect() -> CGRect? { nil }
     func sendMouseWheel(_ delta: Int32) -> Int32 { unsupported("sendMouseWheel") }
     func setCursorMode(_ on: Bool) -> Int32 { unsupported(on ? "setCursorMode(1)" : "setCursorMode(0)") }
 

@@ -74,4 +74,9 @@ import UIKit
     @objc private func tick() {
         overlay?.tick()
     }
+
+    /// The engine's cursor for this frame (#W2567): the pad layer's callback already carries it.
+    func noteCursor(x: Double, y: Double, visible: Bool) {
+        engine?.noteCursor(x: x, y: y, visible: visible)
+    }
 }
