@@ -1,0 +1,102 @@
+import CoreGraphics
+import Foundation
+
+/// Everything the control layer may ask of the host. The list is the hub's own capability surface (its engine calls
+/// and iOS bridge, collapsed into one protocol): the overlay drives the pointer, keys and mouse, reads and writes game
+/// globals for the modifier page, and freezes the presentation while a card page is open.
+///
+/// A host that cannot serve one of these returns a negative code; the stub does that and logs the operation once.
+protocol ZEngineHost: AnyObject {
+    // MARK: - Presentation
+
+    /// Freeze (`true`) or resume (`false`) the presentation of new frames: the game keeps simulating and its audio keeps
+    /// playing, only the picture stops changing.
+    func setPresentHold(_ on: Bool) -> Int32
+    /// Whether a modal movie is playing: the overlay steps aside while one is.
+    func isModalMoviePlaying() -> Bool
+    /// The engine's own step counter, for the heartbeat. Negative when unknown.
+    func stepCount() -> Int64
+    /// The game canvas in pixels: the pointer's coordinate space.
+    func canvasSize() -> CGSize
+
+    // MARK: - Input
+
+    /// A virtual key by its PC code (27 = Esc), pressed or released.
+    func sendKey(_ vk: Int32, pressed: Bool) -> Int32
+    /// A mouse button by index (0 left, 1 right), pressed or released at the host's pointer.
+    func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32
+    /// Moves the host's pointer by a relative delta, in canvas pixels.
+    func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32
+    /// A wheel delta: +120 is one notch up, -120 one notch down.
+    func sendMouseWheel(_ delta: Int32) -> Int32
+    /// Tells the host the overlay is driving the pointer (its own cursor may step aside).
+    func setCursorMode(_ on: Bool) -> Int32
+
+    // MARK: - Game actions
+
+    func requestReturnToTitle() -> Int32
+    func exitGame() -> Int32
+    /// The host's fast-forward latch: `true`/`false` is the state we ask for, the host decides what it means.
+    func fastForward(_ on: Bool) -> Int32
+    /// Saves a screenshot wherever the host saves screenshots. 0 on success.
+    func screenshot() -> Int32
+
+    // MARK: - Values (the modifier page)
+
+    /// One batch read of game globals. `Int64.min` in an output slot means "not read", the sentinel the page expects.
+    func readGlobalInts(_ addrs: UnsafePointer<Int32>!, _ count: Int32,
+                        _ out: UnsafeMutablePointer<Int64>!) -> Int32
+    func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32
+    /// The game's speed multiplier (0.5 … 8).
+    func setSpeed(_ speed: Float) -> Int32
+}
+
+/// Where the module finds its host. Unset means the stub, which is how the demo and the static checks run.
+enum ZHost {
+    /// Weak on purpose: the host owns the overlay, not the other way round.
+    static weak var delegate: ZEngineHost?
+
+    static var engine: ZEngineHost { delegate ?? ZEngineHostStub.shared }
+
+    static var isStubbed: Bool { delegate == nil }
+}
+
+/// Answers every call with "not supported" and logs the operation once, so a bare host still runs the whole UI and a
+/// device log says exactly which capability is missing (never a crash, never a silent no-op).
+final class ZEngineHostStub: ZEngineHost {
+    static let shared = ZEngineHostStub()
+
+    private var reported: Set<String> = []
+    private let lock = NSLock()
+
+    private init() {}
+
+    private func unsupported(_ op: String) -> Int32 {
+        lock.lock()
+        let first = reported.insert(op).inserted
+        lock.unlock()
+        if first { NSLog("[ZControl] engine host unsupported op=%@", op) }
+        return -1
+    }
+
+    func setPresentHold(_ on: Bool) -> Int32 { unsupported(on ? "setPresentHold(1)" : "setPresentHold(0)") }
+    func isModalMoviePlaying() -> Bool { false }
+    func stepCount() -> Int64 { Int64(unsupported("stepCount")) }
+    func canvasSize() -> CGSize { CGSize(width: 1, height: 1) }
+
+    func sendKey(_ vk: Int32, pressed: Bool) -> Int32 { unsupported("sendKey") }
+    func sendMouseButton(_ button: Int32, pressed: Bool) -> Int32 { unsupported("sendMouseButton") }
+    func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32 { unsupported("sendMouseMove") }
+    func sendMouseWheel(_ delta: Int32) -> Int32 { unsupported("sendMouseWheel") }
+    func setCursorMode(_ on: Bool) -> Int32 { unsupported(on ? "setCursorMode(1)" : "setCursorMode(0)") }
+
+    func requestReturnToTitle() -> Int32 { unsupported("requestReturnToTitle") }
+    func exitGame() -> Int32 { unsupported("exitGame") }
+    func fastForward(_ on: Bool) -> Int32 { unsupported(on ? "fastForward(1)" : "fastForward(0)") }
+    func screenshot() -> Int32 { unsupported("screenshot") }
+
+    func readGlobalInts(_ addrs: UnsafePointer<Int32>!, _ count: Int32,
+                        _ out: UnsafeMutablePointer<Int64>!) -> Int32 { unsupported("readGlobalInts") }
+    func writeGlobalInt(_ addr: Int32, _ value: Int64) -> Int32 { unsupported("writeGlobalInt") }
+    func setSpeed(_ speed: Float) -> Int32 { unsupported("setSpeed") }
+}

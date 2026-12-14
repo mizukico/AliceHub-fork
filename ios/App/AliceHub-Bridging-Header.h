@@ -14,3 +14,4 @@ bool savedata_file_has_xsystem4_only_state(const char *src);
 #include "xsystem35_main.h"
 int system3_main(int argc, char **argv);
 #include "modifier_api.h"
+#include "ZControlHostBridge.h"

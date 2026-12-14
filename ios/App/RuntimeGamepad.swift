@@ -15,6 +15,10 @@ final class RuntimeGamepad: UIView {
             overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             window.addSubview(overlay)
             RuntimeGamepad.overlay = overlay
+            // The portable control layer sits above everything: it is the only menu entry on screen (#W2541).
+            if ZControlOverlayHost.installed == nil, ZControlOverlayHost().install(in: window) != 0 {
+                NSLog("[ZControl] overlay host did not install")
+            }
         }, { command in
             RuntimeGamepad.overlay?.run(command: command)
         }, { x, y, cursor, movie, _, ctrl in
@@ -46,13 +50,8 @@ final class RuntimeGamepad: UIView {
         super.init(frame: .zero)
         backgroundColor = .clear
 
-        menuButton.setImage(UIImage(systemName: "gamecontroller"), for: .normal)
-        menuButton.tintColor = .white
-        menuButton.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        menuButton.layer.cornerRadius = 12
-        menuButton.accessibilityLabel = padText("Gamepad")
-        menuButton.addAction(UIAction { [weak self] _ in self?.toggleMenu() }, for: .touchUpInside)
-        addSubview(menuButton)
+        // The upstream gamepad entry is not created: the control layer's bar is the only menu on screen (#W2541).
+        menuButton.isHidden = true
 
         cursorView.isUserInteractionEnabled = false
         cursorView.tintColor = .white
@@ -125,7 +124,7 @@ final class RuntimeGamepad: UIView {
         close.addAction(UIAction { [weak self] _ in self?.toggleMenu() }, for: .touchUpInside)
         menuPanel.addArrangedSubview(close)
         menuPanel.isHidden = true
-        addSubview(menuPanel)
+        // Not added to the view: with no entry button the panel has no way in (#W2541).
         applyProfile()
         NotificationCenter.default.addObserver(self, selector: #selector(releaseInputs),
             name: UIScene.willDeactivateNotification, object: nil)
@@ -158,7 +157,7 @@ final class RuntimeGamepad: UIView {
         controls.forEach { $0.removeFromSuperview() }
         controls = profile.virtual.controls.filter(\.visible).map { spec in
             let control = TouchPadControl(spec: spec, opacity: profile.virtual.opacity, engine: engine)
-            insertSubview(control, belowSubview: menuButton)
+            insertSubview(control, at: 0)
             return control
         }
         refreshVisibility()
@@ -187,10 +186,11 @@ final class RuntimeGamepad: UIView {
         saveProfile()
     }
 
+    /// The upstream menu is retired: the control layer owns the only entry. The engine command that used to open it
+    /// lands here and does nothing (#W2541).
     private func toggleMenu() {
-        guard !inMovie, editor == nil, guideSheet == nil else { return }
-        menuPanel.isHidden.toggle()
-        refreshVisibility()
+        menuPanel.isHidden = true
+        NSLog("[ZControl] upstream menu disabled")
     }
 
     private func run(command: Int32) {
