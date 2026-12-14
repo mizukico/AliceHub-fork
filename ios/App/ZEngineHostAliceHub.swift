@@ -57,9 +57,8 @@ final class ZEngineHostAliceHub: ZEngineHost {
             return CGSize(width: CGFloat(width), height: CGFloat(height))
         }
         guard let window else { return CGSize(width: 1, height: 1) }
-        let scale = window.screen.scale
-        return CGSize(width: max(1, window.bounds.width * scale),
-                      height: max(1, window.bounds.height * scale))
+        // Points, the same space setPointer takes: pixels would be 3x off on a 3x screen (#W2570).
+        return CGSize(width: max(1, window.bounds.width), height: max(1, window.bounds.height))
     }
 
     // MARK: - Input

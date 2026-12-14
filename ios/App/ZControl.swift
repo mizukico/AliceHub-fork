@@ -296,6 +296,9 @@ final class ZMouseSurface: UIView {
     var onScroll: ((Int) -> Void)?
     /// A second finger landed (#W2565): the right click fires now, not when the fingers lift.
     var onSecondFinger: ((CGPoint) -> Void)?
+    /// The touch finished, whatever it was (tap, drag, two fingers): the overlay puts the engine cursor's flag back
+    /// once here, because a button event clears it inside the engine (#W2570).
+    var onGestureEnd: (() -> Void)?
 
     private var started: TimeInterval = 0
     private var startPoint: CGPoint = .zero
@@ -354,6 +357,7 @@ final class ZMouseSurface: UIView {
         guard let touch = touches.first else { return }
         if twoFinger {
             // The right click already went out when the second finger landed (#W2565); lifting adds nothing.
+            onGestureEnd?()
             return
         }
         let point = touch.location(in: self)
@@ -362,6 +366,7 @@ final class ZMouseSurface: UIView {
             // Moving the cursor and lifting must never click: the user has to tap again for that (2026-12-07, and the
             // hold-drag gesture that used to cover this case is gone).
             NSLog("[ZControl] mouse move end travel=%.1fpt dt=%.0fms", travel, duration * 1000)
+            onGestureEnd?()
             return
         }
         // A still touch: the overlay turns this into one click at the pointer and logs it.
@@ -2658,6 +2663,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     private func presentPageCard(title: String, content: UIView) {
         // A page covers the game: a held skip would keep Ctrl down behind it (#W2560).
         runtime?.endSkip()
+        _ = ZHost.engine.setCursorVisible(false)
         // A replace takes the open card back at once: a second card would fade over the first.
         if pageCard != nil { dismissPageCard(reason: "replace", animated: false) }
         collapseExpandedBeforePresenting("card")
@@ -2971,6 +2977,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             card.layer.shouldRasterize = false
             self?.cachedPageCard = card
             ZRenderPause.end(reason: "card")
+            self?.syncCursorVisibility(source: "local")
+            _ = ZHost.engine.setCursorVisible(self?.mouseMode ?? false)
             // No probe rebuild on close: serialising the layer tree while dismissing was itself a cost (2026-12-08).
             NSLog("[ZControl] card closed reason=%@ consumed=%d cards=%d",
                   reason, consumed ? 1 : 0, self?.pageCardCount() ?? 0)
@@ -3143,6 +3151,12 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             guard let self, self.mouseMode, !self.controlsHidden else { return }
             self.moveCursor(to: point)
         }
+        mouseLayer.onGestureEnd = { [weak self] in
+            guard let self, self.mouseMode, !self.controlsHidden else { return }
+            // A button event clears the engine's cursor flag (#W2570): put it back once, at the end of the gesture.
+            _ = ZHost.engine.setCursorVisible(true)
+            self.syncCursorVisibility(source: "local")
+        }
         insertSubview(mouseLayer, at: 0)
     }
 
@@ -3201,6 +3215,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         if code < 0 { NSLog("[ZControl] cursor mode failed code=%d", code) }
         let visible = ZHost.engine.setCursorVisible(on)
         if visible < 0 { NSLog("[ZControl] cursor visible failed code=%d", visible) }
+        syncCursorVisibility(source: "local")
     }
 
     private func canvas() -> CGSize {
@@ -3210,12 +3225,31 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     /// Draws the cursor where the engine says it is (#W2565): its position is 0…1 of the picture and the overlay spans
     /// the window, so the window point is just `position × bounds`. No fit, no centring, no letterbox guessing.
+    /// Whether the cursor should be on screen. The layer owns this decision (#W2570): inside mouse mode a click used to
+    /// clear the engine's own flag, so that flag is only a hint outside mouse mode or while a movie plays.
+    private var cursorShouldShow: Bool {
+        mouseMode && !controlsHidden && !movieVisible && pageCard == nil
+    }
+
     private func layoutCursor() {
         let state = ZHost.engine.cursorState()
         cursor.center = CGPoint(x: CGFloat(state.x) * bounds.width,
                                 y: CGFloat(state.y) * bounds.height)
-        cursor.isHidden = !mouseMode || controlsHidden || !state.visible
+        cursor.isHidden = !cursorShouldShow
         if !cursor.isHidden { bringSubviewToFront(cursor) }
+    }
+
+    /// Applies the rule and logs only when the decision changes (#W2570): `source=local` when our rule decided,
+    /// `source=engine` when the engine's flag is what hides it (not in mouse mode, or a movie).
+    private func syncCursorVisibility(source: String) {
+        let show = cursorShouldShow
+        guard lastCursorVisible != show else { return }
+        lastCursorVisible = show
+        layoutCursor()
+        let decidedBy = mouseMode ? "local" : "engine"
+        NSLog("[ZControl] cursor visible=%@ mouseMode=%@ movie=%@ source=%@",
+              show ? "yes" : "no", mouseMode ? "yes" : "no", movieVisible ? "yes" : "no",
+              source == "local" ? decidedBy : source)
     }
 
     func movePointer(x: Int32, y: Int32) {
@@ -3562,19 +3596,22 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     /// Called from the host's frame callback: a playing movie hides the controls.
     func tick() {
-        // The engine owns the cursor; the layer only draws it (#W2565). Read once per tick, touch the view only on change.
+        // The engine gives the position, the layer decides the visibility (#W2570). Read once per tick, touch the view
+        // only when something changed.
         if mouseMode, !controlsHidden {
             let state = ZHost.engine.cursorState()
-            if state.x != lastCursorState.x || state.y != lastCursorState.y || state.visible != lastCursorState.visible {
+            if state.x != lastCursorState.x || state.y != lastCursorState.y {
                 lastCursorState = state
                 layoutCursor()
-                NSLog("[ZControl] cursor state visible=%d pos=(%.3f,%.3f)",
-                      state.visible ? 1 : 0, state.x, state.y)
             }
         }
+        syncCursorVisibility(source: "local")
         let movie = ZHost.engine.isModalMoviePlaying()
         guard movie != movieVisible else { return }
         movieVisible = movie
+        // A movie hides the engine cursor too; leaving it puts it back while mouse mode is on (#W2570).
+        _ = ZHost.engine.setCursorVisible(!movie && mouseMode)
+        syncCursorVisibility(source: "engine")
         guard !controlsHidden else { return }
         bar.isHidden = movie
         sideRow.isHidden = movie || !expanded
@@ -3590,6 +3627,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     private var movieVisible = false
     /// The engine cursor as last drawn, so a tick with no change costs nothing (#W2565).
     private var lastCursorState = ZCursorState(x: -1, y: -1, visible: false)
+    /// The last visibility decision, so the rule logs once per change instead of every tick (#W2570).
+    private var lastCursorVisible: Bool?
     /// The panel's mouse-mode switch, kept so the model and the control cannot disagree (#W2565).
     private weak var mouseSwitch: UISwitch?
 }
