@@ -133,36 +133,36 @@ struct SlotEdit: Identifiable {
 #if os(iOS)
 func axisText(_ mode: PadAxisMode) -> String {
     switch mode {
-    case .none: return ZControlText.text("None")
-    case .cursor: return ZControlText.text("Mouse cursor")
-    case .arrows: return ZControlText.text("Arrow keys")
+    case .none: return ZHubLanguage.text("None")
+    case .cursor: return ZHubLanguage.text("Mouse cursor")
+    case .arrows: return ZHubLanguage.text("Arrow keys")
     case .wasd: return "WASD"
-    case .wheel: return ZControlText.text("Scroll")
+    case .wheel: return ZHubLanguage.text("Scroll")
     case .joystick: return "Joystick"
     }
 }
 
 func shapeText(_ shape: ZPadControl.Shape) -> String {
     switch shape {
-    case .round: return ZControlText.text("Round")
-    case .square: return ZControlText.text("Square")
-    case .pill: return ZControlText.text("Pill")
+    case .round: return ZHubLanguage.text("Round")
+    case .square: return ZHubLanguage.text("Square")
+    case .pill: return ZHubLanguage.text("Pill")
     }
 }
 
 func kindText(_ kind: ZPadAction.Kind) -> String {
     switch kind {
-    case .none: return ZControlText.text("None")
-    case .key: return ZControlText.text("Key")
-    case .combination: return ZControlText.text("Key combination")
-    case .mouse: return ZControlText.text("Mouse button")
-    case .wheel: return ZControlText.text("Scroll")
-    case .joyButton: return ZControlText.text("Gamepad button")
-    case .skip: return ZControlText.text("Ctrl skip")
-    case .menu: return ZControlText.text("Game menu")
-    case .toggleTouch: return ZControlText.text("Toggle touch controls")
-    case .toggleCursor: return ZControlText.text("Toggle cursor")
-    case .screenshot: return ZControlText.text("Screenshot")
+    case .none: return ZHubLanguage.text("None")
+    case .key: return ZHubLanguage.text("Key")
+    case .combination: return ZHubLanguage.text("Key combination")
+    case .mouse: return ZHubLanguage.text("Mouse button")
+    case .wheel: return ZHubLanguage.text("Scroll")
+    case .joyButton: return ZHubLanguage.text("Gamepad button")
+    case .skip: return ZHubLanguage.text("Ctrl skip")
+    case .menu: return ZHubLanguage.text("Game menu")
+    case .toggleTouch: return ZHubLanguage.text("Toggle touch controls")
+    case .toggleCursor: return ZHubLanguage.text("Toggle cursor")
+    case .screenshot: return ZHubLanguage.text("Screenshot")
     }
 }
 

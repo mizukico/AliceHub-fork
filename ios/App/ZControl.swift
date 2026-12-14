@@ -166,9 +166,9 @@ enum ZCursorSpeed: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .slow: return ZControlText.text("Slow")
-        case .normal: return ZControlText.text("Normal")
-        case .fast: return ZControlText.text("Fast")
+        case .slow: return ZHubLanguage.text("Slow")
+        case .normal: return ZHubLanguage.text("Normal")
+        case .fast: return ZHubLanguage.text("Fast")
         }
     }
 
@@ -889,7 +889,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     private func addColumn(_ specs: [(id: String, symbol: String, title: String)], to stack: UIStackView) {
         for spec in specs {
-            let button = roundButton(spec.symbol, label: ZControlText.text(spec.title))
+            let button = roundButton(spec.symbol, label: ZHubLanguage.text(spec.title))
             button.accessibilityIdentifier = spec.id
             button.addTarget(self, action: #selector(sideButtonTapped(_:)), for: .touchUpInside)
             // The identifier is for the acceptance tests only; the action id lives on the button itself, otherwise
@@ -1470,7 +1470,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         }
         expandTapTime = 0
         updateProbe()
-        UIAccessibility.post(notification: .announcement, argument: ZControlText.text(
+        UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text(
             expanded ? "Controls expanded" : "Controls collapsed"))
     }
 
@@ -1927,7 +1927,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         // wheel-downs and only advanced the text. The sign matches the runtime's own wheel mapping
         // (the host owns the wheel mapping; the hub bridge used the same sign).
         for _ in 0..<6 { _ = ZHost.engine.sendMouseWheel(120) }
-        UIAccessibility.post(notification: .announcement, argument: ZControlText.text("Session log"))
+        UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text("Session log"))
         NSLog("[ZControl] session log wheel sign=up steps=6 x=%d y=%d", x, y)
     }
 
@@ -1973,7 +1973,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             var config = UIButton.Configuration.plain()
             config.image = UIImage(systemName: spec.symbol,
                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: ZControlSpec.pt(18), weight: .medium))
-            config.title = ZControlText.text(spec.title)
+            config.title = ZHubLanguage.text(spec.title)
             config.imagePadding = ZControlSpec.pt(14)
             config.baseForegroundColor = ZGlass.ink
             config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
@@ -2091,7 +2091,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         form = next
         expanded = false
         applyForm()
-        UIAccessibility.post(notification: .announcement, argument: ZControlText.text(
+        UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text(
             next == .floating ? "Floating bar" : "Side bar"))
     }
 
@@ -2104,7 +2104,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         ZGlass.frame(panel, radius: ZControlSpec.panelRadius)
         panel.layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
 
-        panelTitle.text = ZControlText.text("Control")
+        panelTitle.text = ZHubLanguage.text("Control")
         panelTitle.textColor = ZGlass.ink
         panelTitle.font = .systemFont(ofSize: ZControlSpec.metrics.panelTitleFont, weight: .bold)
         panelTitle.translatesAutoresizingMaskIntoConstraints = false
@@ -2114,7 +2114,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: ZControlSpec.metrics.panelCloseGlyph, weight: .semibold)),
                        for: .normal)
         close.tintColor = ZGlass.ink
-        close.accessibilityLabel = ZControlText.text("Close")
+        close.accessibilityLabel = ZHubLanguage.text("Close")
         close.translatesAutoresizingMaskIntoConstraints = false
         close.addTarget(self, action: #selector(closePanel), for: .touchUpInside)
         panel.contentView.addSubview(close)
@@ -2165,10 +2165,10 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
         // 1. Keyboard, a full-width button.
         panelStack.addArrangedSubview(panelButton(id: "keyboard", symbol: "keyboard",
-                                                  title: ZControlText.text("Keyboard"), fullWidth: true))
+                                                  title: ZHubLanguage.text("Keyboard"), fullWidth: true))
 
         // 2. Direction pad: a cross (up above left/down/right).
-        panelStack.addArrangedSubview(sectionTitle(ZControlText.text("Direction pad")))
+        panelStack.addArrangedSubview(sectionTitle(ZHubLanguage.text("Direction pad")))
         let cross = UIStackView()
         cross.axis = .vertical
         cross.spacing = ZControlSpec.metrics.dpadGap
@@ -2184,38 +2184,38 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         panelStack.addArrangedSubview(cross)
 
         // 3. Game actions.
-        panelStack.addArrangedSubview(sectionTitle(ZControlText.text("Game actions")))
+        panelStack.addArrangedSubview(sectionTitle(ZHubLanguage.text("Game actions")))
         panelStack.addArrangedSubview(grid([
-            ("advance", "hand.tap", ZControlText.text("Advance")),
-            ("cancel", "xmark", ZControlText.text("Cancel")),
-            ("left-click", "computermouse", ZControlText.text("Left click")),
-            ("game-menu", "line.3.horizontal", ZControlText.text("Game menu"))
+            ("advance", "hand.tap", ZHubLanguage.text("Advance")),
+            ("cancel", "xmark", ZHubLanguage.text("Cancel")),
+            ("left-click", "computermouse", ZHubLanguage.text("Left click")),
+            ("game-menu", "line.3.horizontal", ZHubLanguage.text("Game menu"))
         ]))
 
         // 4. The key block.
-        panelStack.addArrangedSubview(sectionTitle(ZControlText.text("Keys")))
+        panelStack.addArrangedSubview(sectionTitle(ZHubLanguage.text("Keys")))
         panelStack.addArrangedSubview(grid([
             ("esc", "xmark", "Esc"),
-            ("enter", "return", ZControlText.text("Enter")),
-            ("space", "rectangle", ZControlText.text("Space")),
+            ("enter", "return", ZHubLanguage.text("Enter")),
+            ("space", "rectangle", ZHubLanguage.text("Space")),
             ("tab", "arrow.right.to.line", "Tab"),
-            ("page-up", "arrow.up.to.line", ZControlText.text("Page up")),
-            ("page-down", "arrow.down.to.line", ZControlText.text("Page down"))
+            ("page-up", "arrow.up.to.line", ZHubLanguage.text("Page up")),
+            ("page-down", "arrow.down.to.line", ZHubLanguage.text("Page down"))
         ]))
         let fKeys = (1...12).map { index in ("f\(index)", "keyboard", "F\(index)") }
         panelStack.addArrangedSubview(grid(fKeys))
 
         // 5. Tools: ours (screenshot, modifier, return to title, mouse mode).
-        panelStack.addArrangedSubview(sectionTitle(ZControlText.text("Utilities")))
+        panelStack.addArrangedSubview(sectionTitle(ZHubLanguage.text("Utilities")))
         panelStack.addArrangedSubview(grid([
-            ("screenshot", "camera", ZControlText.text("Screenshot")),
-            ("modifier", "ladybug.fill", ZControlText.text("Modifier")),
-            ("title", "arrow.uturn.backward", ZControlText.text("Return to title")),
-            ("mouse", "computermouse.fill", ZControlText.text("Mouse mode")),
-            ("speed", "gauge.with.dots.needle.50percent", ZControlText.text("Cursor speed")),
-            ("gamepad", "gamecontroller", ZControlText.text("Gamepad and touch controls")),
-            ("guide", "book.closed", ZControlText.text("Guide")),
-            ("export-logs", "square.and.arrow.up", ZControlText.text("Export logs"))
+            ("screenshot", "camera", ZHubLanguage.text("Screenshot")),
+            ("modifier", "ladybug.fill", ZHubLanguage.text("Modifier")),
+            ("title", "arrow.uturn.backward", ZHubLanguage.text("Return to title")),
+            ("mouse", "computermouse.fill", ZHubLanguage.text("Mouse mode")),
+            ("speed", "gauge.with.dots.needle.50percent", ZHubLanguage.text("Cursor speed")),
+            ("gamepad", "gamecontroller", ZHubLanguage.text("Gamepad and touch controls")),
+            ("guide", "book.closed", ZHubLanguage.text("Guide")),
+            ("export-logs", "square.and.arrow.up", ZHubLanguage.text("Export logs"))
         ]))
     }
 
@@ -2396,7 +2396,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         }
         updateProbe()
         NSLog("[ZControl] panel open in %.1f ms", (CFAbsoluteTimeGetCurrent() - started) * 1000)
-        UIAccessibility.post(notification: .announcement, argument: ZControlText.text("Control panel"))
+        UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text("Control panel"))
     }
 
     /// A floating card on the bar's side (#W333 ④): half the screen wide at most, as tall as its content needs, kept
@@ -2543,7 +2543,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         NSLog("[ZControl] modifier catalog=%@ presets=%d characters=%d live=1",
               catalog == nil ? "nil" : "session", catalog?.modifierPresets.count ?? 0,
               catalog?.characterModifier?.characters.count ?? 0)
-        presentPageCard(title: ZControlText.text("Modifier"),
+        presentPageCard(title: ZHubLanguage.text("Modifier"),
                         content: ZModifierPageView(game: session))
     }
 
@@ -2562,7 +2562,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     }
 
     private func presentGamepadSettings() {
-        presentPageCard(title: ZControlText.text("Gamepad and touch controls"),
+        presentPageCard(title: ZHubLanguage.text("Gamepad and touch controls"),
                         content: ZGamepadPageView(gameID: session.id,
                                                             onSave: { [weak self] in self?.runtime?.editedProfile() }))
     }
@@ -2611,7 +2611,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             close.setImage(ZControlSpec.symbolImage("xmark", pointSize: ZControlSpec.metrics.panelCloseGlyph),
                            for: .normal)
             close.tintColor = ZGlass.ink
-            close.accessibilityLabel = ZControlText.text("Close")
+            close.accessibilityLabel = ZHubLanguage.text("Close")
             close.accessibilityIdentifier = "zcontrol.card.close"
             close.addTarget(self, action: #selector(pageCardCloseTapped), for: .touchUpInside)
             close.translatesAutoresizingMaskIntoConstraints = false
@@ -2697,7 +2697,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     private func showCardFailure(_ title: String) {
         NSLog("[ZControl] card failed title=%@ bounds=%@", title, NSCoder.string(for: bounds))
         let label = UILabel()
-        label.text = ZControlText.text("Page could not open")
+        label.text = ZHubLanguage.text("Page could not open")
         label.textColor = .white
         label.backgroundColor = UIColor(red: 0.65, green: 0.13, blue: 0.13, alpha: 0.92)
         label.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -2935,11 +2935,11 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     private func askExit() {
         guard let host else { return }
-        let alert = UIAlertController(title: ZControlText.text("Exit game"),
-                                      message: ZControlText.text("Quit the game? Saves are not touched."),
+        let alert = UIAlertController(title: ZHubLanguage.text("Exit game"),
+                                      message: ZHubLanguage.text("Quit the game? Saves are not touched."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: ZControlText.text("Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: ZControlText.text("Exit game"), style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: ZHubLanguage.text("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: ZHubLanguage.text("Exit game"), style: .destructive) { [weak self] _ in
             self?.releaseAllInputs()
             _ = ZHost.engine.exitGame()
         })
@@ -2996,7 +2996,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
               bar.isHidden ? "no" : "yes", barHit.isHidden ? "no" : "yes",
               sideRow.isHidden ? "yes" : "no", cursor.isHidden ? "yes" : "no")
         UIAccessibility.post(notification: .announcement,
-                             argument: ZControlText.text("Controls hidden. Tap the bar to restore."))
+                             argument: ZHubLanguage.text("Controls hidden. Tap the bar to restore."))
     }
 
     private func restoreControls() {
@@ -3015,7 +3015,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         updateProbe()
         NSLog("[ZControl] controls restored barHidden=%@ padHidden=%@",
               bar.isHidden ? "yes" : "no", mouseLayer.isHidden ? "yes" : "no")
-        UIAccessibility.post(notification: .announcement, argument: ZControlText.text("Controls restored"))
+        UIAccessibility.post(notification: .announcement, argument: ZHubLanguage.text("Controls restored"))
     }
 
     @objc private func onRestoreSwipe(_ recognizer: UISwipeGestureRecognizer) {
@@ -3123,7 +3123,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     private func toggleMouseMode() {
         applyMouseMode(!mouseMode)
         UIAccessibility.post(notification: .announcement,
-                             argument: ZControlText.text(mouseMode ? "Mouse mode on" : "Mouse mode off"))
+                             argument: ZHubLanguage.text(mouseMode ? "Mouse mode on" : "Mouse mode off"))
     }
 
     private func applyMouseMode(_ on: Bool) {
@@ -3201,7 +3201,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         let items: [(String, Int32?, Selector?)] = [
             ("Esc", 27, nil), ("Ctrl", 17, nil), ("Alt", 18, nil), ("Shift", 16, nil), ("Tab", 9, nil),
             ("←", 37, nil), ("↑", 38, nil), ("↓", 40, nil), ("→", 39, nil),
-            ("⌫", 8, nil), (ZControlText.text("Done"), 13, nil), ("Fn", nil, #selector(toggleFunctionRow))
+            ("⌫", 8, nil), (ZHubLanguage.text("Done"), 13, nil), ("Fn", nil, #selector(toggleFunctionRow))
         ]
         for (title, code, action) in items {
             let button = UIButton(type: .system)
@@ -3236,7 +3236,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             ? (1...12).map { ("F\($0)", Int32(111 + $0)) }
             : [("Esc", Int32(27)), ("Ctrl", Int32(17)), ("Alt", Int32(18)), ("Shift", Int32(16)),
                ("Tab", Int32(9)), ("←", Int32(37)), ("↑", Int32(38)), ("↓", Int32(40)), ("→", Int32(39)),
-               ("⌫", Int32(8)), (ZControlText.text("Done"), Int32(13))]
+               ("⌫", Int32(8)), (ZHubLanguage.text("Done"), Int32(13))]
         for (title, code) in titles {
             let button = UIButton(type: .system)
             button.setTitle(title, for: .normal)

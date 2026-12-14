@@ -1,5 +1,6 @@
 import CryptoKit
 import PDFKit
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -187,7 +188,7 @@ final class ZGuideView: UIView {
             header.heightAnchor.constraint(equalToConstant: ZControlSpec.guideHeaderHeight)
         ])
 
-        titleLabel.text = ZControlText.text("Guide")
+        titleLabel.text = ZHubLanguage.text("Guide")
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: ZControlSpec.pt(15), weight: .semibold)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -210,7 +211,7 @@ final class ZGuideView: UIView {
         hint.font = .systemFont(ofSize: ZControlSpec.pt(11))
         hint.translatesAutoresizingMaskIntoConstraints = false
         guideWindow.contentView.addSubview(hint)
-        hint.text = ZControlText.text("Double tap to fit · pinch to zoom · outside taps still reach the game")
+        hint.text = ZHubLanguage.text("Double tap to fit · pinch to zoom · outside taps still reach the game")
 
         NSLayoutConstraint.activate([
             body.leadingAnchor.constraint(equalTo: guideWindow.contentView.leadingAnchor),
@@ -430,7 +431,7 @@ final class ZGuideView: UIView {
             logCapsule(step: "show-again")
             return
         }
-        let button = ZGlassButton(symbol: "book.closed.fill", label: ZControlText.text("Guide"))
+        let button = ZGlassButton(symbol: "book.closed.fill", label: ZHubLanguage.text("Guide"))
         button.hitBand = 44
         button.accessibilityIdentifier = "zguide.capsule"
         // Default on the side the control bar is not on (the overlay hands its docked edge in through `barEdge`), at the
@@ -582,11 +583,11 @@ final class ZGuideView: UIView {
     /// 选择文件 / 输入网址 / 最近打开 — the only way content gets in (the app ships no guides).
     func presentSourcePicker() {
         guard let host else { return }
-        let sheet = UIAlertController(title: ZControlText.text("Guide"), message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: ZControlText.text("Choose file"), style: .default) { [weak self] _ in
+        let sheet = UIAlertController(title: ZHubLanguage.text("Guide"), message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: ZHubLanguage.text("Choose file"), style: .default) { [weak self] _ in
             self?.presentFilePicker()
         })
-        sheet.addAction(UIAlertAction(title: ZControlText.text("Enter URL"), style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: ZHubLanguage.text("Enter URL"), style: .default) { [weak self] _ in
             self?.presentURLPrompt()
         })
         for recent in recents() {
@@ -594,7 +595,7 @@ final class ZGuideView: UIView {
                 self?.open(recent)
             })
         }
-        sheet.addAction(UIAlertAction(title: ZControlText.text("Cancel"), style: .cancel))
+        sheet.addAction(UIAlertAction(title: ZHubLanguage.text("Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = self
             popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)
@@ -613,20 +614,20 @@ final class ZGuideView: UIView {
 
     private func presentURLPrompt() {
         guard let host else { return }
-        let alert = UIAlertController(title: ZControlText.text("Enter URL"),
-                                      message: ZControlText.text("Only https is allowed"), preferredStyle: .alert)
+        let alert = UIAlertController(title: ZHubLanguage.text("Enter URL"),
+                                      message: ZHubLanguage.text("Only https is allowed"), preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "https://…"
             field.keyboardType = .URL
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: ZControlText.text("Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: ZControlText.text("Open"), style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: ZHubLanguage.text("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: ZHubLanguage.text("Open"), style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text ?? ""
             guard let self else { return }
             guard let url = URL(string: text), url.scheme == "https", url.host != nil else {
-                self.alert(ZControlText.text("Only https links are allowed"))
+                self.alert(ZHubLanguage.text("Only https links are allowed"))
                 return
             }
             self.open(.web(url))
@@ -637,7 +638,7 @@ final class ZGuideView: UIView {
     private func alert(_ message: String) {
         guard let host else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: ZControlText.text("OK"), style: .default))
+        alert.addAction(UIAlertAction(title: ZHubLanguage.text("OK"), style: .default))
         host.present(alert, animated: true)
     }
 
@@ -694,7 +695,7 @@ final class ZGuideView: UIView {
         let exists = FileManager.default.fileExists(atPath: url.path)
         if !exists {
             NSLog("[ZGuide] document missing: %@", url.path)
-            showMessage(ZControlText.text("The file is no longer available. Choose it again."))
+            showMessage(ZHubLanguage.text("The file is no longer available. Choose it again."))
         }
         return exists
     }
@@ -762,7 +763,7 @@ final class ZGuideView: UIView {
             return
         }
         guard let scroll = imageScroll, imageUrls.indices.contains(imageIndex) else {
-            footer.text = ZControlText.text("Image could not be opened")
+            footer.text = ZHubLanguage.text("Image could not be opened")
             return
         }
         for view in scroll.subviews { view.removeFromSuperview() }
@@ -770,7 +771,7 @@ final class ZGuideView: UIView {
         // Evaluated before the guard: a trailing closure inside a guard condition parses its brace as the else block.
         let decoded = ZTimed("image decode \(url.lastPathComponent)") { UIImage(contentsOfFile: url.path) }
         guard verifyDocument(url), let image = decoded else {
-            showMessage(ZControlText.text("Image could not be opened"))
+            showMessage(ZHubLanguage.text("Image could not be opened"))
             return
         }
         let width = max(1, body.bounds.width)
@@ -781,7 +782,7 @@ final class ZGuideView: UIView {
         scroll.addSubview(imageView)
         scroll.contentSize = CGSize(width: width, height: height)
         scroll.zoomScale = min(max(1, position.zoom), scroll.maximumZoomScale)
-        footer.text = imageUrls.count > 1 ? "\(imageIndex + 1) / \(imageUrls.count)" : ZControlText.text("Scroll to read")
+        footer.text = imageUrls.count > 1 ? "\(imageIndex + 1) / \(imageUrls.count)" : ZHubLanguage.text("Scroll to read")
     }
 
     @objc private func onImageSwipe(_ recognizer: UISwipeGestureRecognizer) {
@@ -805,7 +806,7 @@ final class ZGuideView: UIView {
         // Same rule: no trailing closure inside a guard condition.
         let parsed = ZTimed("pdf parse \(url.lastPathComponent)") { PDFDocument(url: url) }
         guard let document = parsed else {
-            showMessage(ZControlText.text("PDF could not be opened"))
+            showMessage(ZHubLanguage.text("PDF could not be opened"))
             return
         }
         let scroll = ZPDFScrollView(document: document)
@@ -826,7 +827,7 @@ final class ZGuideView: UIView {
         ])
         pdfScroll = scroll
         pdfDocument = document
-        footer.text = "\(document.pageCount) \(ZControlText.text("pages"))"
+        footer.text = "\(document.pageCount) \(ZHubLanguage.text("pages"))"
         DispatchQueue.main.async { [weak self, weak scroll] in
             guard let self, let scroll else { return }
             scroll.layoutIfNeeded()
@@ -845,11 +846,11 @@ final class ZGuideView: UIView {
     // TXT: codepage detection (GBK is the common case for guides), three font sizes, vertical scroll.
     private func renderText(_ url: URL) {
         guard let data = try? Data(contentsOf: url) else {
-            showMessage(ZControlText.text("Text could not be opened"))
+            showMessage(ZHubLanguage.text("Text could not be opened"))
             return
         }
         guard let text = ZGuideText.decode(data) else {
-            showMessage(ZControlText.text("Text encoding was not recognised"))
+            showMessage(ZHubLanguage.text("Text encoding was not recognised"))
             return
         }
         let scroll = UIScrollView()
@@ -881,7 +882,7 @@ final class ZGuideView: UIView {
         let tap = UITapGestureRecognizer(target: self, action: #selector(cycleTextSize))
         tap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(tap)
-        footer.text = ZControlText.text("Double tap for a bigger font")
+        footer.text = ZHubLanguage.text("Double tap for a bigger font")
     }
 
     @objc private func cycleTextSize() {
@@ -893,7 +894,7 @@ final class ZGuideView: UIView {
     // Web: https only, and a readable message when the page fails.
     private func renderWeb(_ url: URL) {
         guard url.scheme == "https" else {
-            showMessage(ZControlText.text("Only https links are allowed"))
+            showMessage(ZHubLanguage.text("Only https links are allowed"))
             return
         }
         let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -1085,11 +1086,11 @@ extension ZGuideView: UIScrollViewDelegate {
 
 extension ZGuideView: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        showMessage(ZControlText.text("The page could not be loaded"))
+        showMessage(ZHubLanguage.text("The page could not be loaded"))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        showMessage(ZControlText.text("The page could not be loaded"))
+        showMessage(ZHubLanguage.text("The page could not be loaded"))
     }
 }
 

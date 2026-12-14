@@ -27,29 +27,6 @@ struct ZModifierCatalog {
     }
 }
 
-// MARK: - Strings
-
-/// The overlay's labels. English keys are the strings themselves; a host that ships `zh-Hans.lproj` / `ja.lproj` in its
-/// bundle gets its own translations with no code change, and a host with no tables simply shows the key.
-enum ZControlText {
-    static func text(_ key: String) -> String {
-        let code = Locale.preferredLanguages.first
-            .map { Locale(identifier: $0).languageCode ?? "en" } ?? "en"
-        let language: String
-        switch code {
-        case "zh": language = "zh-Hans"
-        case "ja": language = "ja"
-        default: language = "en"
-        }
-        return bundle(for: language)?.localizedString(forKey: key, value: key, table: nil) ?? key
-    }
-
-    private static func bundle(for language: String) -> Bundle? {
-        guard let url = Bundle.main.url(forResource: language, withExtension: "lproj") else { return nil }
-        return Bundle(url: url)
-    }
-}
-
 // MARK: - The runtime the overlay drives
 
 /// The four things the overlay asks of a runtime: the fast-forward latch, a screenshot, a held right click and the
