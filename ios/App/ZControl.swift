@@ -2563,10 +2563,6 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     }
 
     private func rightClick() {
-        if let runtime {
-            runtime.rightClick()          // the runtime already holds the button for 55 ms
-            return
-        }
         synthesizeClick(button: 1, label: "right")
     }
 

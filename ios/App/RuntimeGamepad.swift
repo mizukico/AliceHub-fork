@@ -3,7 +3,7 @@ import SwiftUI
 
 final class RuntimeGamepad: UIView {
     private static var session: (game: String, engine: GameEngine)?
-    private static weak var overlay: RuntimeGamepad?
+    private static var overlay: RuntimeGamepad?
 
     static func prepare(for game: String, engine: GameEngine) {
         session = (game, engine)
