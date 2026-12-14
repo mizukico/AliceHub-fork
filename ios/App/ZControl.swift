@@ -294,6 +294,8 @@ final class ZMouseSurface: UIView {
     var onMove: ((CGPoint) -> Void)?
     /// Signed wheel steps from a two-finger drag (+1 up, -1 down).
     var onScroll: ((Int) -> Void)?
+    /// A second finger landed (#W2565): the right click fires now, not when the fingers lift.
+    var onSecondFinger: ((CGPoint) -> Void)?
 
     private var started: TimeInterval = 0
     private var startPoint: CGPoint = .zero
@@ -308,7 +310,10 @@ final class ZMouseSurface: UIView {
         let all = event?.allTouches ?? touches
         guard let touch = touches.first else { return }
         if all.count >= 2 {
-            twoFinger = true
+            if !twoFinger {
+                twoFinger = true
+                onSecondFinger?(touch.location(in: self))
+            }
             return
         }
         started = touch.timestamp
@@ -348,8 +353,7 @@ final class ZMouseSurface: UIView {
         defer { twoFinger = false }
         guard let touch = touches.first else { return }
         if twoFinger {
-            // Two-finger tap = right click at the pointer; the surface says nothing more, the overlay logs the coordinates.
-            onRightClick?(touch.location(in: self))
+            // The right click already went out when the second finger landed (#W2565); lifting adds nothing.
             return
         }
         let point = touch.location(in: self)
@@ -2228,6 +2232,8 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             ("left-click", "computermouse", ZHubLanguage.text("Left click")),
             ("game-menu", "line.3.horizontal", ZHubLanguage.text("Game menu"))
         ]))
+        // Mouse mode belongs with the game actions, and it is a switch, not a tile (#W2565).
+        panelStack.addArrangedSubview(mouseModeRow())
 
         // 4. The key block.
         panelStack.addArrangedSubview(sectionTitle(ZHubLanguage.text("Keys")))
@@ -2248,12 +2254,48 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             ("screenshot", "camera", ZHubLanguage.text("Screenshot")),
             ("modifier", "ladybug.fill", ZHubLanguage.text("Modifier")),
             ("title", "arrow.uturn.backward", ZHubLanguage.text("Return to title")),
-            ("mouse", "computermouse.fill", ZHubLanguage.text("Mouse mode")),
             ("speed", "gauge.with.dots.needle.50percent", ZHubLanguage.text("Cursor speed")),
             ("gamepad", "gamecontroller", ZHubLanguage.text("Gamepad and touch controls")),
             ("guide", "book.closed", ZHubLanguage.text("Guide")),
             ("export-logs", "square.and.arrow.up", ZHubLanguage.text("Export logs"))
         ]))
+    }
+
+    /// The mouse mode as an iOS settings row: the title on the left, a switch on the right, and the whole row toggles
+    /// too — the switch keeps its own touches because it sits above the row's tap area (#W2565).
+    private func mouseModeRow() -> UIView {
+        let row = ZPanelRow(ZHubLanguage.text("Mouse mode"))
+        let toggle = UISwitch()
+        toggle.isOn = mouseMode
+        toggle.onTintColor = .systemGreen
+        toggle.addTarget(self, action: #selector(mouseSwitchChanged(_:)), for: .valueChanged)
+        toggle.setContentHuggingPriority(.required, for: .horizontal)
+        row.trailing.addArrangedSubview(toggle)
+        mouseSwitch = toggle
+        let tap = UIButton(type: .custom)
+        tap.translatesAutoresizingMaskIntoConstraints = false
+        tap.addTarget(self, action: #selector(mouseRowTapped), for: .touchUpInside)
+        row.addSubview(tap)
+        row.sendSubviewToBack(tap)
+        NSLayoutConstraint.activate([
+            tap.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            tap.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            tap.topAnchor.constraint(equalTo: row.topAnchor),
+            tap.bottomAnchor.constraint(equalTo: row.bottomAnchor)
+        ])
+        return row
+    }
+
+    @objc private func mouseSwitchChanged(_ sender: UISwitch) {
+        applyMouseMode(sender.isOn)
+        UIAccessibility.post(notification: .announcement,
+                             argument: ZHubLanguage.text(mouseMode ? "Mouse mode on" : "Mouse mode off"))
+    }
+
+    @objc private func mouseRowTapped() {
+        applyMouseMode(!mouseMode)
+        UIAccessibility.post(notification: .announcement,
+                             argument: ZHubLanguage.text(mouseMode ? "Mouse mode on" : "Mouse mode off"))
     }
 
     private func sectionTitle(_ text: String) -> UILabel {
@@ -2549,13 +2591,13 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     /// written first, then the button goes down, and the release waits at least one tick.
     /// One atomic click at the pointer: aim, press, release (#W2555). No delayed release and no press without a
     /// position — the engine reads the mouse as a state, so one turn with press+release is one click.
+    /// A click is the button alone, at the engine's own cursor (#W2565): sending a position would move the cursor and
+    /// would let the engine's own "outside the picture = right click" rule fire a second, different button.
     private func synthesizeClick(button: Int32, label: String) {
-        let (x, y) = cursorPixels()
-        _ = ZHost.engine.sendPointer(x, y)
         _ = ZHost.engine.sendMouseButton(button, pressed: true)
         _ = ZHost.engine.sendMouseButton(button, pressed: false)
         believedButton = -1
-        NSLog("[ZControl] mouse click engine xy=(%d,%d) button=%d label=%@", x, y, button, label)
+        NSLog("[ZControl] mouse click button=%d label=%@ at=engine-cursor", button, label)
     }
 
     private func leftClick() {
@@ -3067,8 +3109,9 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
             guard let self, self.mouseMode, !self.controlsHidden else { return }
             // No move here: this is only where the deltas of this press start, so the pointer stays where it is.
             self.lastMousePoint = point
+            let state = ZHost.engine.cursorState()
             NSLog("[ZControl] mouse down at=(%.1f,%.1f) cursor=(%.4f,%.4f)",
-                  point.x, point.y, self.cursorPoint.x, self.cursorPoint.y)
+                  point.x, point.y, state.x, state.y)
         }
         mouseLayer.onClick = { [weak self] point, duration, travel, taps in
             guard let self else { return }
@@ -3077,26 +3120,20 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
                       self.mouseMode ? "yes" : "no", self.controlsHidden ? "yes" : "no")
                 return
             }
-            // Tap = click where the pointer already is; the finger's absolute position is not a cursor position
-            // (2026-12-07: the old moveCursor here made a tap also move the pointer).
-            let before = self.cursorPoint
-            let (x, y) = self.cursorPixels()
-            // One line for the tap path: the engine coordinates, the pointer it used, and before/after so "a tap did not
-            // move the pointer" is visible in the same line (2026-12-07).
-            NSLog("[ZControl] mouse tap -> click engine=(%d,%d) cursor=(%.4f,%.4f) cursorBefore=(%.4f,%.4f) "
-                  + "cursorAfter=(%.4f,%.4f) at=(%.1f,%.1f) dt=%.0fms travel=%.1f tap=%d",
-                  x, y, self.cursorPoint.x, self.cursorPoint.y, before.x, before.y,
-                  self.cursorPoint.x, self.cursorPoint.y, point.x, point.y,
+            // One finger: left on the picture, right on a letterbox bar — the engine's own rule, decided from where
+            // the finger landed, not from where the cursor is (#W2565).
+            let inside = self.isInsidePicture(point)
+            NSLog("[ZControl] mouse tap inside=%@ fingers=%d -> %@ at=(%.1f,%.1f) dt=%.0fms travel=%.1f tap=%d",
+                  inside ? "yes" : "no", 1, inside ? "left" : "right", point.x, point.y,
                   duration * 1000, travel, taps)
-            self.leftClick()
+            self.synthesizeClick(button: inside ? 0 : 1, label: inside ? "left" : "right")
         }
-        mouseLayer.onRightClick = { [weak self] point in
+        mouseLayer.onSecondFinger = { [weak self] point in
             guard let self, self.mouseMode, !self.controlsHidden else { return }
-            // Two-finger tap = right click at the pointer, with the pointer left alone.
-            let (x, y) = self.cursorPixels()
-            NSLog("[ZControl] mouse right click engine=(%d,%d) cursor=(%.4f,%.4f) at=(%.1f,%.1f)",
-                  x, y, self.cursorPoint.x, self.cursorPoint.y, point.x, point.y)
-            self.rightClick()
+            // Two fingers = right click, fired the moment the second finger lands, before any single-finger tap can
+            // resolve into a left click (#W2565).
+            NSLog("[ZControl] mouse tap inside=n/a fingers=%d -> right at=(%.1f,%.1f)", 2, point.x, point.y)
+            self.synthesizeClick(button: 1, label: "right")
         }
         mouseLayer.onScroll = { [weak self] steps in
             guard let self, self.mouseMode, !self.controlsHidden else { return }
@@ -3114,24 +3151,29 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     /// Moves the virtual cursor by the finger's delta, scaled by the mouse speed: ZS is a trackpad, so only the movement
     /// maps to the screen, not the absolute touch position (#W1173 4).
+    /// Trackpad behaviour (#W2565): only the finger's movement goes to the engine, as a relative delta. The engine
+    /// moves its own cursor and reports the new position back, so nothing here computes where it landed.
     private func moveCursor(to point: CGPoint) {
-        let size = canvas()
-        let fit = min(bounds.width / size.width, bounds.height / size.height)
-        guard fit > 0 else { return }
         let delta = CGPoint(x: point.x - lastMousePoint.x, y: point.y - lastMousePoint.y)
         lastMousePoint = point
-        cursorPoint.x = min(1, max(0, cursorPoint.x + delta.x * speed.scale / (size.width * fit)))
-        cursorPoint.y = min(1, max(0, cursorPoint.y + delta.y * speed.scale / (size.height * fit)))
-        layoutCursor()
-        let (x, y) = cursorPixels()
-        NSLog("[ZControl] pointer to xy=(%d,%d) believed=%d", x, y, believedButton)
-        _ = ZHost.engine.sendPointer(x, y)
-        // The slide evidence: the finger delta and the cursor delta it produced, in the same units (normalised cursor
-        // space), so "cursor moved ≈ finger moved × speed" can be checked without guessing.
+        guard delta.x != 0 || delta.y != 0 else { return }
+        let size = canvas()
+        let scaleX = bounds.width > 1 ? size.width / bounds.width : 1
+        let scaleY = bounds.height > 1 ? size.height / bounds.height : 1
+        let dx = Int32((delta.x * speed.scale * scaleX).rounded())
+        let dy = Int32((delta.y * speed.scale * scaleY).rounded())
+        guard dx != 0 || dy != 0 else { return }
+        _ = ZHost.engine.sendMouseMove(dx, dy)
         if ZControlOverlay.perfTrace {
-            NSLog("[ZControl] mouse move fingerDelta=(%.1f,%.1f)pt cursor=(%.4f,%.4f) engine=(%d,%d)",
-                  delta.x, delta.y, cursorPoint.x, cursorPoint.y, x, y)
+            NSLog("[ZControl] mouse move fingerDelta=(%.1f,%.1f)pt canvas=(%d,%d)", delta.x, delta.y, dx, dy)
         }
+    }
+
+    /// Is the finger on the picture (or on a letterbox bar)? The rect is the engine's own, asked at every tap; it is
+    /// used only for this decision (#W2565).
+    private func isInsidePicture(_ point: CGPoint) -> Bool {
+        guard let rect = ZHost.engine.canvasRect() else { return true }
+        return rect.contains(point)
     }
 
     private func buildCursor() {
@@ -3160,6 +3202,7 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     private func applyMouseMode(_ on: Bool) {
         mouseMode = on
+        mouseSwitch?.setOn(on, animated: true)
         defaults.set(on, forKey: mouseKey)
         mouseLayer.isHidden = !on || controlsHidden
         cursor.isHidden = !on || controlsHidden
@@ -3174,18 +3217,13 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
         return CGSize(width: max(1, size.width), height: max(1, size.height))
     }
 
-    private func cursorPixels() -> (Int32, Int32) {
-        let size = canvas()
-        return (Int32((cursorPoint.x * (size.width - 1)).rounded()),
-                Int32((cursorPoint.y * (size.height - 1)).rounded()))
-    }
-
+    /// Draws the cursor where the engine says it is (#W2565): its position is 0…1 of the picture and the overlay spans
+    /// the window, so the window point is just `position × bounds`. No fit, no centring, no letterbox guessing.
     private func layoutCursor() {
-        let size = canvas()
-        let fit = min(bounds.width / size.width, bounds.height / size.height)
-        cursor.center = CGPoint(x: bounds.midX + (cursorPoint.x - 0.5) * size.width * fit,
-                                y: bounds.midY + (cursorPoint.y - 0.5) * size.height * fit)
-        cursor.isHidden = !mouseMode || controlsHidden
+        let state = ZHost.engine.cursorState()
+        cursor.center = CGPoint(x: CGFloat(state.x) * bounds.width,
+                                y: CGFloat(state.y) * bounds.height)
+        cursor.isHidden = !mouseMode || controlsHidden || !state.visible
         if !cursor.isHidden { bringSubviewToFront(cursor) }
     }
 
@@ -3533,6 +3571,16 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
 
     /// Called from the host's frame callback: a playing movie hides the controls.
     func tick() {
+        // The engine owns the cursor; the layer only draws it (#W2565). Read once per tick, touch the view only on change.
+        if mouseMode, !controlsHidden {
+            let state = ZHost.engine.cursorState()
+            if state.x != lastCursorState.x || state.y != lastCursorState.y || state.visible != lastCursorState.visible {
+                lastCursorState = state
+                layoutCursor()
+                NSLog("[ZControl] cursor state visible=%d pos=(%.3f,%.3f)",
+                      state.visible ? 1 : 0, state.x, state.y)
+            }
+        }
         let movie = ZHost.engine.isModalMoviePlaying()
         guard movie != movieVisible else { return }
         movieVisible = movie
@@ -3549,6 +3597,10 @@ final class ZControlOverlay: UIView, UIGestureRecognizerDelegate, UITextFieldDel
     }
 
     private var movieVisible = false
+    /// The engine cursor as last drawn, so a tick with no change costs nothing (#W2565).
+    private var lastCursorState = ZCursorState(x: -1, y: -1, visible: false)
+    /// The panel's mouse-mode switch, kept so the model and the control cannot disagree (#W2565).
+    private weak var mouseSwitch: UISwitch?
 }
 
 extension ZControlOverlay {

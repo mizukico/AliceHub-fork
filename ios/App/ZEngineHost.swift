@@ -1,6 +1,13 @@
 import CoreGraphics
 import Foundation
 
+/// Where the engine's own cursor is, normalised to the picture (0…1), and whether it should be drawn at all.
+struct ZCursorState {
+    var x: Double
+    var y: Double
+    var visible: Bool
+}
+
 /// Everything the control layer may ask of the host. The list is the hub's own capability surface (its engine calls
 /// and iOS bridge, collapsed into one protocol): the overlay drives the pointer, keys and mouse, reads and writes game
 /// globals for the modifier page, and freezes the presentation while a card page is open.
@@ -31,6 +38,10 @@ protocol ZEngineHost: AnyObject {
     func sendPointer(_ x: Int32, _ y: Int32) -> Int32
     /// Lifts every key and button the layer has pressed.
     func cancelInput() -> Int32
+    /// The engine's own cursor (#W2565): the layer only draws it, it never moves it.
+    func cursorState() -> ZCursorState
+    /// The picture's rectangle on screen, in window points. Used only to tell "on the game" from "on the bars".
+    func canvasRect() -> CGRect?
     /// A wheel delta: +120 is one notch up, -120 one notch down.
     func sendMouseWheel(_ delta: Int32) -> Int32
     /// Tells the host the overlay is driving the pointer (its own cursor may step aside).
@@ -106,6 +117,8 @@ final class ZEngineHostStub: ZEngineHost {
     func sendMouseMove(_ dx: Int32, _ dy: Int32) -> Int32 { unsupported("sendMouseMove") }
     func sendPointer(_ x: Int32, _ y: Int32) -> Int32 { unsupported("sendPointer") }
     func cancelInput() -> Int32 { unsupported("cancelInput") }
+    func cursorState() -> ZCursorState { ZCursorState(x: 0.5, y: 0.5, visible: false) }
+    func canvasRect() -> CGRect? { nil }
     func sendMouseWheel(_ delta: Int32) -> Int32 { unsupported("sendMouseWheel") }
     func setCursorMode(_ on: Bool) -> Int32 { unsupported(on ? "setCursorMode(1)" : "setCursorMode(0)") }
 

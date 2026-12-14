@@ -97,6 +97,27 @@ final class ZEngineHostAliceHub: ZEngineHost {
         return code
     }
 
+    /// The engine's cursor, 0…1 of the picture, plus its own visible flag (#W2565).
+    func cursorState() -> ZCursorState {
+        var x = 0.5
+        var y = 0.5
+        var visible: Int32 = 0
+        guard alicehub_zcontrol_cursor_state(&x, &y, &visible) >= 0 else {
+            return ZCursorState(x: 0.5, y: 0.5, visible: false)
+        }
+        return ZCursorState(x: min(1, max(0, x)), y: min(1, max(0, y)), visible: visible != 0)
+    }
+
+    /// The picture's rect in window points; the bridge falls back to the whole window when the letterbox is unknown.
+    func canvasRect() -> CGRect? {
+        var x = 0.0
+        var y = 0.0
+        var width = 0.0
+        var height = 0.0
+        guard alicehub_zcontrol_canvas_rect(&x, &y, &width, &height) == 0, width > 1, height > 1 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
     func setCursorMode(_ on: Bool) -> Int32 {
         send(InputOp.cursorMode, on ? 1 : 0, 0)
     }
