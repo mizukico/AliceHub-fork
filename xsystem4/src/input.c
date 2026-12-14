@@ -3907,8 +3907,13 @@ void handle_events(void)
 			if (e.button.which == SDL_TOUCH_MOUSEID) {
 				handle_touch_mouse_button(&e.button);
 			} else {
-				has_synthetic_mouse_pos = false;
-				synthetic_mouse_warped = false;
+				/* #W2572: keep the position the app handed over. Clearing it here
+				 * made the press fall back to SDL's own mouse state, so the click
+				 * landed away from the cursor that hover had just put on screen. */
+				if (!cursor_owned_by_app) {
+					has_synthetic_mouse_pos = false;
+					synthetic_mouse_warped = false;
+				}
 				sync_gamepad_cursor_from_window(e.button.x, e.button.y);
 				if (movie_has_active_playback() || suppress_mouse_until_release) {
 					if (e.button.state == SDL_PRESSED && movie_has_active_playback()) {
@@ -3930,6 +3935,25 @@ void handle_events(void)
 						}
 					}
 					break;
+				}
+				if (e.button.state == SDL_PRESSED) {
+					/* #W2572: one line per press. pos is the point the game will
+					 * read (synthetic when set, else SDL's own state); comparing it
+					 * with event and viewport tells a wrong source from a clamp. */
+					int px = e.button.x, py = e.button.y;
+					if (has_synthetic_mouse_pos) {
+						px = synthetic_mouse_x;
+						py = synthetic_mouse_y;
+					} else {
+						SDL_GetMouseState(&px, &py);
+					}
+					const char *vk = e.button.button == SDL_BUTTON_LEFT ? "L"
+						: (e.button.button == SDL_BUTTON_RIGHT ? "R" : "M");
+					SDL_Log("[zcontrol] click vk=%s button=%d pos=(%d,%d) synthetic=%d "
+						"viewport=(%d,%d,%d,%d) event=(%d,%d)", vk, e.button.button, px, py,
+						has_synthetic_mouse_pos ? 1 : 0,
+						sdl.viewport.x, sdl.viewport.y, sdl.viewport.w, sdl.viewport.h,
+						e.button.x, e.button.y);
 				}
 				mouse_event(&e.button);
 			}
