@@ -32,6 +32,15 @@ void alicehub_ios_gamepad_frame(float x, float y, bool cursor, bool movie, bool 
 void alicehub_ios_set_engine_kind(int kind);
 int alicehub_zcontrol_apply_gamepad_json(const char *json);
 
+/* The game's own clock, in percent of real time: 100 = normal, 50 = half speed,
+ * 500 = five times. The engine clamps to 50..500 (xsystem4/include/vm.h:116-118,
+ * xsystem35/src/system.h:35-37), so a caller can pass any value and then show
+ * what it got back. Dispatches on the kind above, so one call serves both
+ * engines. set returns the percentage the engine holds afterwards;
+ * get returns the current one; -2 = no engine selected (#W2561). */
+int alicehub_zcontrol_set_game_speed(int pct);
+int alicehub_zcontrol_get_game_speed(void);
+
 #ifdef __cplusplus
 }
 #endif

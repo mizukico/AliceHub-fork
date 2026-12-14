@@ -18,6 +18,15 @@ void *alicehub_ios_copy_localized_text(const char *key);
  * -exported_symbol list in ios/CMakeLists.txt. */
 void input_set_gamepad_config_json(const char *json);
 void xsystem35_set_gamepad_config_json(const char *json);
+/* Game speed (#W2561). xsystem4 is covered by the _modifier_api_* glob in
+ * ios/engine-exports.txt; xsystem35's two sys_* symbols are named one by one in
+ * ios/CMakeLists.txt because they do not carry the xsystem35_ prefix. Both
+ * engines clamp to 50..500 themselves (xsystem4/include/vm.h:116-118,
+ * xsystem35/src/system.h:35-37), so the app only forwards the number. */
+void modifier_api_set_game_speed(int speed_pct);
+int modifier_api_get_game_speed(void);
+int sys_set_game_speed_percent(int pct);
+int sys_get_game_speed_percent(void);
 
 static NSString *hub_text(const char *key)
 {
@@ -173,6 +182,37 @@ int alicehub_zcontrol_apply_gamepad_json(const char *json)
     else
         xsystem35_set_gamepad_config_json(json);
     return 0;
+}
+
+/* Game speed, in percent of real time (#W2561). modifier_api_set_game_speed()
+ * returns void, so the xsystem4 side reads the stored value back; xsystem35's
+ * sys_set_game_speed_percent() returns the clamped value itself. Either way the
+ * caller learns what the engine actually holds, and both engines read the value
+ * back with their own getter (no caching needed). */
+int alicehub_zcontrol_set_game_speed(int pct)
+{
+    switch (zcontrol_engine_kind) {
+    case 0:
+        modifier_api_set_game_speed(pct);
+        return modifier_api_get_game_speed();
+    case 1:
+        return sys_set_game_speed_percent(pct);
+    default:
+        NSLog(@"[zcontrol] set_game_speed ignored: no engine selected (kind=%d)", zcontrol_engine_kind);
+        return -2;
+    }
+}
+
+int alicehub_zcontrol_get_game_speed(void)
+{
+    switch (zcontrol_engine_kind) {
+    case 0:
+        return modifier_api_get_game_speed();
+    case 1:
+        return sys_get_game_speed_percent();
+    default:
+        return -2;
+    }
 }
 
 static void (*background_hook)(SDL_bool);

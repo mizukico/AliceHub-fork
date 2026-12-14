@@ -159,11 +159,15 @@ function(isolate_engine name)
       -Wl,-exported_symbol,_alicehub_ios_gamepad_frame
       -Wl,-exported_symbols_list,${CMAKE_CURRENT_LIST_DIR}/engine-exports.txt)
   elseif(name STREQUAL "xsystem35")
+    # Game speed (#W2561): these are xsystem35's own symbols, but they carry no
+    # xsystem35_ prefix, so they cannot go through the foreach below.
     list(APPEND exports -Wl,-exported_symbol,_xsystem35_modifier_live_state
       -Wl,-exported_symbol,_xsystem35_modifier_get_locks
       -Wl,-exported_symbol,_xsystem35_modifier_set_locks
       -Wl,-exported_symbol,_xsystem35_modifier_apply_action
-      -Wl,-exported_symbol,_xsystem35_set_present_paused)
+      -Wl,-exported_symbol,_xsystem35_set_present_paused
+      -Wl,-exported_symbol,_sys_set_game_speed_percent
+      -Wl,-exported_symbol,_sys_get_game_speed_percent)
     foreach(symbol set_gamepad_config_json set_virtual_stick set_virtual_dpad
         set_virtual_button clear_virtual_inputs save_screenshot)
       list(APPEND exports -Wl,-exported_symbol,_xsystem35_${symbol})
