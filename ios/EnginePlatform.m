@@ -490,6 +490,12 @@ void alicehub_ios_bind_drawable(SDL_Window *window, const SDL_Rect *viewport)
     /* Canvas for the control layer: the window in points (the space SDL
      * pointer events use), letterbox included. */
     alicehub_zcontrol_note_canvas(w, h);
+    /* The game picture inside that window. This is the same rect the engine maps
+     * pointer coordinates through (xsystem4/src/input.c:944-945 divides by
+     * sdl.viewport), so it is what the control layer must place its cursor with
+     * (#W2562). viewport is already in points (gfx_update_screen_scale). */
+    if (viewport && viewport->w > 0 && viewport->h > 0)
+        alicehub_zcontrol_note_canvas_rect(viewport->x, viewport->y, viewport->w, viewport->h);
     if (w > 0 && h > 0 && drawable_w > 0 && drawable_h > 0) {
         if (w != h && drawable_w != drawable_h && (w > h) != (drawable_w > drawable_h) &&
             viewport->w > 0 && viewport->h > 0) {

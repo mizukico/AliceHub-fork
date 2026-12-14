@@ -530,6 +530,24 @@ SDL_Rect gfx_viewToWindowRect(SDL_Rect rect) {
 	return (SDL_Rect){tl.x, tl.y, br.x - tl.x, br.y - tl.y};
 }
 
+/* #W2562: the game picture on screen, in window points — the space SDL pointer
+ * events use. The renderer owns the letterbox (and the integer-scaling factor),
+ * so asking it is the only answer that stays right when either changes. The
+ * control layer places its cursor with this rect. */
+int xsystem35_get_canvas_rect(double *x, double *y, double *w, double *h) {
+	if (!x || !y || !w || !h || !gfx_renderer || view_w <= 0 || view_h <= 0)
+		return -1;
+	SDL_Point tl = view_to_window_point(0, 0);
+	SDL_Point br = view_to_window_point(view_w, view_h);
+	if (br.x <= tl.x || br.y <= tl.y)
+		return -1;
+	*x = tl.x;
+	*y = tl.y;
+	*w = br.x - tl.x;
+	*h = br.y - tl.y;
+	return 0;
+}
+
 void gfx_convertEventCoordinates(SDL_Event *e) {
 #if XSYSTEM35_SDL_VERSION == 2
 	// The renderer of SDL2 converts the coordinates in events.

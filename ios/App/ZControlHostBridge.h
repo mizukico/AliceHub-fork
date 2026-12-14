@@ -52,6 +52,15 @@ int alicehub_zcontrol_send_pointer(int x, int y);
 /// 0 = ok, -1 = null out pointers, -2 = the canvas is not known yet.
 int alicehub_zcontrol_canvas_size(int *w, int *h);
 
+/// The game picture's rectangle inside the window, in points: x/y = top left,
+/// w/h = size. This is the area the engine itself maps pointer coordinates
+/// through, so a cursor drawn with it lands where a click lands (#W2562).
+/// xsystem4 reports its letterbox rect (xsystem4/src/video.c:2208
+/// gfx_update_screen_scale); xsystem35 reports SDL's logical presentation rect
+/// (letterbox + optional integer scaling). When no letterbox is known the whole
+/// window is returned. 0 = ok, -1 = null out pointers, -2 = not known yet.
+int alicehub_zcontrol_canvas_rect(double *x, double *y, double *w, double *h);
+
 /// 1 while the engine is playing a movie (from alicehub_ios_gamepad_frame).
 int alicehub_zcontrol_movie_playing(void);
 
@@ -64,6 +73,7 @@ int alicehub_zcontrol_apply_gamepad_json(const char *json);
 /* App -> bridge state. Called from ios/EnginePlatform.m. */
 void alicehub_zcontrol_note_movie(int movie);
 void alicehub_zcontrol_note_canvas(int width, int height);
+void alicehub_zcontrol_note_canvas_rect(int x, int y, int width, int height);
 void alicehub_zcontrol_note_engine(int kind);
 
 /// AliceHub's quit entry point (ios/EnginePlatform.h). Declared here so this file compiles on its own.

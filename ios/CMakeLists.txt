@@ -166,6 +166,7 @@ function(isolate_engine name)
       -Wl,-exported_symbol,_xsystem35_modifier_set_locks
       -Wl,-exported_symbol,_xsystem35_modifier_apply_action
       -Wl,-exported_symbol,_xsystem35_set_present_paused
+      -Wl,-exported_symbol,_xsystem35_get_canvas_rect
       -Wl,-exported_symbol,_sys_set_game_speed_percent
       -Wl,-exported_symbol,_sys_get_game_speed_percent)
     foreach(symbol set_gamepad_config_json set_virtual_stick set_virtual_dpad

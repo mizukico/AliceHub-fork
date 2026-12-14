@@ -20,6 +20,10 @@ static int zc_cursor_x = 0;
 static int zc_cursor_y = 0;
 static int zc_canvas_w = 0;
 static int zc_canvas_h = 0;
+static double zc_rect_x = 0;
+static double zc_rect_y = 0;
+static double zc_rect_w = 0;
+static double zc_rect_h = 0;
 static int zc_movie = 0;
 static int zc_engine_kind = 0;  /* 0 = xsystem4, 1 = xsystem35 */
 static unsigned char zc_key_down[256];
@@ -28,6 +32,10 @@ static unsigned char zc_mouse_down[8];
 /* Engine presentation gate (see xsystem4/src/video.c and xsystem35/src/gfx_draw.c). */
 extern void gfx_set_present_paused(bool paused);
 extern void xsystem35_set_present_paused(bool paused);
+/* The game area as the xsystem35 renderer sees it (xsystem35/src/gfx_video.c),
+ * in window points. xsystem4 cannot answer this way: its letterbox rect lives in
+ * the engine's own sdl struct, which reaches the app through bind_drawable. */
+extern int xsystem35_get_canvas_rect(double *x, double *y, double *w, double *h);
 
 void alicehub_zcontrol_note_movie(int movie) { zc_movie = movie ? 1 : 0; }
 
@@ -42,6 +50,15 @@ void alicehub_zcontrol_note_canvas(int width, int height)
         zc_cursor_x = zc_canvas_w / 2;
         zc_cursor_y = zc_canvas_h / 2;
     }
+}
+
+void alicehub_zcontrol_note_canvas_rect(int x, int y, int width, int height)
+{
+    if (width <= 0 || height <= 0) return;
+    zc_rect_x = x;
+    zc_rect_y = y;
+    zc_rect_w = width;
+    zc_rect_h = height;
 }
 
 /* Offline inverse of the engine's sdl_keytable (xsystem4/src/input.c:404-512). */
@@ -282,6 +299,37 @@ int alicehub_zcontrol_canvas_size(int *w, int *h)
     *w = zc_canvas_w;
     *h = zc_canvas_h;
     return 0;
+}
+
+/* The picture rect, in the same window points the pointer events use. The
+ * control layer draws its cursor here and expands its own touches into this
+ * space, so it must not have to guess the letterbox (#W2562). */
+int alicehub_zcontrol_canvas_rect(double *x, double *y, double *w, double *h)
+{
+    if (!x || !y || !w || !h) return -1;
+    /* xsystem35: ask the renderer's own logical-presentation math every time,
+     * because it changes with the window and with integer scaling. */
+    if (zc_engine_kind == 1 &&
+        xsystem35_get_canvas_rect(x, y, w, h) == 0 && *w > 0 && *h > 0)
+        return 0;
+    /* xsystem4 (and any engine that pushed a rect): the letterbox rect the
+     * engine itself maps pointer coordinates through. */
+    if (zc_rect_w > 0 && zc_rect_h > 0) {
+        *x = zc_rect_x;
+        *y = zc_rect_y;
+        *w = zc_rect_w;
+        *h = zc_rect_h;
+        return 0;
+    }
+    /* No letterbox known yet: the whole window is the honest answer. */
+    if (zc_canvas_w > 0 && zc_canvas_h > 0) {
+        *x = 0;
+        *y = 0;
+        *w = zc_canvas_w;
+        *h = zc_canvas_h;
+        return 0;
+    }
+    return -2;
 }
 
 int alicehub_zcontrol_movie_playing(void)
